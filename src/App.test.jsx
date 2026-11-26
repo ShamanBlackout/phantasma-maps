@@ -913,11 +913,12 @@ test("top movers omit invalid pseudo-addresses from wallet actions", async () =>
 
 test("does not show a mock market quote while the live quote is loading", async () => {
   const defaultFetch = global.fetch;
-  let resolveQuote;
+  // Collect every quote request: a retry from a previous test's unmounted App can also land here.
+  const pendingQuoteResolvers = [];
   global.fetch = vi.fn((input, ...args) => {
     if (String(input).includes("/prices/")) {
       return new Promise((resolve) => {
-        resolveQuote = resolve;
+        pendingQuoteResolvers.push(resolve);
       });
     }
 
@@ -925,7 +926,7 @@ test("does not show a mock market quote while the live quote is loading", async 
   });
   const { container } = render(<App />);
 
-  await waitFor(() => expect(resolveQuote).toBeTypeOf("function"));
+  await waitFor(() => expect(pendingQuoteResolvers.length).toBeGreaterThan(0));
   const marketPrice = container.querySelector(
     ".header-status-chip-market .header-status-chip-value",
   );
@@ -933,19 +934,19 @@ test("does not show a mock market quote while the live quote is loading", async 
   expect(marketPrice).not.toHaveTextContent("0.423");
 
   await act(async () => {
-    resolveQuote({
-      ok: true,
-      status: 200,
-      headers: { get: () => null },
-      json: async () => ({
-        data: { priceUsd: 0.5, priceChange24h: 1.25 },
+    pendingQuoteResolvers.forEach((resolveQuote) =>
+      resolveQuote({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          data: { priceUsd: 0.5, priceChange24h: 1.25 },
+        }),
       }),
-    });
+    );
   });
 
-  await waitFor(() => expect(marketPrice).toHaveTextContent("$0.5000"), {
-    timeout: 5000,
-  });
+  await waitFor(() => expect(marketPrice).toHaveTextContent("$0.5000"));
 });
 
 test("filtered transactions preset downloads a CSV", async () => {
