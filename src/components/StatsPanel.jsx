@@ -1,16 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HOLDER_TYPES } from "../data/mockData";
 import { getHolderPalette } from "../theme/holderPalettes";
+import { resolveWalletIdentity } from "../lib/walletLabels";
+import { formatCompactNumber, formatCompactPercent } from "../lib/format";
+import { buildSaturnSwapUrl } from "../lib/saturnLinks";
+import { SATURN_SWAP_BASE_URL } from "../config/appConfig";
+import InvestigationsCard from "./InvestigationsCard";
+import TokenIcon from "./TokenIcon";
 
 const LEGEND_ORDER = ["minor", "medium", "large", "major", "dominant"];
 
 function fmt(n) {
   if (!Number.isFinite(n)) return "0";
-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(2) + "M";
-  if (n >= 1_000) return (n / 1_000).toFixed(2) + "K";
-  if (n >= 1) return n.toFixed(2);
-  if (n > 0) return n.toFixed(8).replace(/\.?0+$/, "");
-  return "0";
+  if (n > 0 && n < 1) return n.toFixed(8).replace(/\.?0+$/, "");
+  if (n === 0) return "0";
+  return formatCompactNumber(n);
 }
 
 function formatTrendDelta(value, digits = 0, suffix = "") {
@@ -20,18 +24,7 @@ function formatTrendDelta(value, digits = 0, suffix = "") {
 }
 
 function formatTopMoverDeltaPct(value) {
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) {
-    return "N/A";
-  }
-
-  const absValue = Math.abs(numeric);
-  if (absValue > 0 && absValue < 0.01) {
-    return numeric < 0 ? "-<0.01%" : "<0.01%";
-  }
-
-  const prefix = numeric > 0 ? "+" : "";
-  return `${prefix}${numeric.toFixed(2)}%`;
+  return formatCompactPercent(value);
 }
 
 function shortenAddress(address) {
@@ -48,6 +41,8 @@ export default function StatsPanel({
   topMoversLoading,
   tokenInfo,
   availableTokens,
+  tokenIconSet = null,
+  saturnTokenSet = null,
   selectedTokenSymbol,
   onTokenChange,
   tokenSelectorStatus,
@@ -58,13 +53,9 @@ export default function StatsPanel({
   onOpenTransactions,
   isConnectionsView,
   onClearConnections,
-  canShowConnections,
-  onShowConnections,
   onShowConnectionsForAddress,
   connectionMinAmount,
-  onConnectionMinAmountChange,
   onRefreshConnections,
-  connectionMinPresets = [],
   isMobileViewport,
   colorTheme,
   activeLegendFilter,
@@ -79,6 +70,17 @@ export default function StatsPanel({
   onTopMoversHorizonChange,
   topMoversMode = "net",
   onTopMoversModeChange,
+  isTokenMenuOpen: controlledTokenMenuOpen,
+  onOpenTokenPicker,
+  onCloseTokenPicker,
+  watchlist = [],
+  onRemoveWatchlist,
+  onJumpToWalletAddress,
+  investigations,
+  onDismissInvestigations,
+  onTryInspectWhale,
+  onTryTracePath,
+  onTryCompare,
 }) {
   const holderPalette = getHolderPalette(colorTheme);
   const allHolders = Array.isArray(summaryHolders) ? summaryHolders : holders;
@@ -132,20 +134,37 @@ export default function StatsPanel({
     return `$${numericValue.toExponential(2)}`;
   }
 
-  const [isTokenMenuOpen, setIsTokenMenuOpen] = useState(false);
+  const [uncontrolledTokenMenuOpen, setUncontrolledTokenMenuOpen] =
+    useState(false);
+  const isTokenMenuOpen =
+    typeof controlledTokenMenuOpen === "boolean"
+      ? controlledTokenMenuOpen
+      : uncontrolledTokenMenuOpen;
+  const setTokenMenuOpen = useCallback(
+    (nextOpen) => {
+      if (typeof controlledTokenMenuOpen === "boolean") {
+        if (nextOpen) {
+          onOpenTokenPicker?.();
+        } else {
+          onCloseTokenPicker?.();
+        }
+        return;
+      }
+      setUncontrolledTokenMenuOpen(Boolean(nextOpen));
+    },
+    [controlledTokenMenuOpen, onCloseTokenPicker, onOpenTokenPicker],
+  );
   const [tokenSearchQuery, setTokenSearchQuery] = useState("");
   const [tokenMenuOffset, setTokenMenuOffset] = useState({ x: 0, y: 0 });
   const tokenSearchInputRef = useRef(null);
 
-  const top10pct = allHolders
-    .slice()
-    .sort((a, b) => getHolderSharePct(b) - getHolderSharePct(a))
-    .slice(0, 10)
-    .reduce((sum, h) => sum + getHolderSharePct(h), 0);
-  const top10share = Math.min(100, Math.max(0, top10pct)).toFixed(1);
   const selectedNodeShare = selectedNode
     ? getHolderSharePct(selectedNode).toFixed(2)
     : "0.00";
+  const saturnSwapUrl = buildSaturnSwapUrl(tokenInfo?.name, {
+    baseUrl: SATURN_SWAP_BASE_URL,
+    listedTokens: saturnTokenSet,
+  });
 
   const sorted = useMemo(() => {
     const byId = new Map();
@@ -181,7 +200,23 @@ export default function StatsPanel({
       .toLowerCase()
       .includes(normalizedTokenSearch),
   );
-  const resolvedTopMovers = Array.isArray(topMovers) ? topMovers : [];
+  const resolvedTopMovers = useMemo(
+    () => (Array.isArray(topMovers) ? topMovers : []),
+    [topMovers],
+  );
+  const maxMoverAbsDelta = useMemo(() => {
+    return resolvedTopMovers.reduce(
+      (max, mover) => Math.max(max, Math.abs(Number(mover?.deltaBalance) || 0)),
+      0,
+    );
+  }, [resolvedTopMovers]);
+  const holderByIdMap = useMemo(() => {
+    const map = new Map();
+    allHolders.forEach((holder) => {
+      if (holder?.id) map.set(holder.id, holder);
+    });
+    return map;
+  }, [allHolders]);
   const hasMinimumConnectionBalance = Number(connectionMinAmount) > 0;
 
   useEffect(() => {
@@ -189,13 +224,13 @@ export default function StatsPanel({
 
     function onKeyDown(event) {
       if (event.key === "Escape") {
-        setIsTokenMenuOpen(false);
+        setTokenMenuOpen(false);
       }
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isTokenMenuOpen]);
+  }, [isTokenMenuOpen, setTokenMenuOpen]);
 
   const hasMapStatusError = String(mapDataStatus || "")
     .toLowerCase()
@@ -216,7 +251,7 @@ export default function StatsPanel({
 
   function handleTokenPick(tokenSymbol) {
     onTokenChange?.(tokenSymbol);
-    setIsTokenMenuOpen(false);
+    setTokenMenuOpen(false);
   }
 
   function handleTopMoverClick(address) {
@@ -227,7 +262,7 @@ export default function StatsPanel({
 
   function handleTokenMenuToggle(event) {
     if (isTokenMenuOpen) {
-      setIsTokenMenuOpen(false);
+      setTokenMenuOpen(false);
       return;
     }
 
@@ -241,7 +276,7 @@ export default function StatsPanel({
       x: triggerCenterX - viewportCenterX,
       y: triggerCenterY - viewportCenterY,
     });
-    setIsTokenMenuOpen(true);
+    setTokenMenuOpen(true);
   }
 
   return (
@@ -392,10 +427,35 @@ export default function StatsPanel({
               </div>
             </div>
             <div className="stats-token-header">
-              <div className="stats-token-icon">◈</div>
+              <div className="stats-token-icon">
+                <TokenIcon
+                  symbol={tokenInfo.name}
+                  iconUrl={tokenInfo.iconUrl}
+                  hasOnChainIcon={Boolean(tokenIconSet?.has(tokenInfo.name))}
+                  size={34}
+                />
+              </div>
               <div className="stats-token-meta">
                 <div className="stats-token-name">{tokenInfo.name}</div>
                 <div className="stats-token-fullname">{tokenInfo.fullName}</div>
+                {saturnSwapUrl ? (
+                  <a
+                    className="stats-token-swap-link"
+                    href={saturnSwapUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Swap ${tokenInfo.name} on Saturn Operations (opens in a new tab)`}
+                    title={`Swap ${tokenInfo.name} on Saturn Operations (external site: ops.saturnx.cc)`}
+                  >
+                    <span>Swap on Saturn</span>
+                    <span
+                      className="stats-token-swap-link-arrow"
+                      aria-hidden="true"
+                    >
+                      ↗
+                    </span>
+                  </a>
+                ) : null}
               </div>
             </div>
             <div className="stats-token-summary-grid">
@@ -404,8 +464,22 @@ export default function StatsPanel({
                 <strong>{walletsTracked.toLocaleString()}</strong>
               </div>
               <div className="stats-token-summary-card">
-                <span>Top 10 hold</span>
-                <strong>{top10share}%</strong>
+                <span>Supply cap</span>
+                <strong
+                  title={
+                    hasMetadataMaxSupply
+                      ? maxSupply > 0
+                        ? maxSupply.toLocaleString()
+                        : "Uncapped supply"
+                      : "Unavailable"
+                  }
+                >
+                  {hasMetadataMaxSupply
+                    ? maxSupply > 0
+                      ? fmt(maxSupply)
+                      : "∞"
+                    : "N/A"}
+                </strong>
               </div>
               <div className="stats-token-summary-card">
                 <span>Market state</span>
@@ -423,7 +497,19 @@ export default function StatsPanel({
                 aria-label="Open tracked token list"
               >
                 <span className="stats-token-picker-label">Tracked Token</span>
-                <span>{selectedTokenSymbol || "Select Token"}</span>
+                <span className="stats-token-picker-value">
+                  {selectedTokenSymbol ? (
+                    <TokenIcon
+                      symbol={selectedTokenSymbol}
+                      iconUrl={tokenInfo.iconUrl}
+                      hasOnChainIcon={Boolean(
+                        tokenIconSet?.has(selectedTokenSymbol),
+                      )}
+                      size={16}
+                    />
+                  ) : null}
+                  <span>{selectedTokenSymbol || "Select Token"}</span>
+                </span>
                 <span className="stats-token-picker-caret">▾</span>
               </button>
             </div>
@@ -438,40 +524,17 @@ export default function StatsPanel({
             </div>
             <div className="stats-token-row">
               <span className="stats-label">Current Supply</span>
-              <span className="stats-value">
-                {totalSupply > 0 ? fmt(totalSupply) : "N/A"}
-              </span>
-            </div>
-            <div className="stats-token-row">
               <span
-                className="stats-label"
-                title="Maximum token supply from metadata; infinity means uncapped"
+                className="stats-value"
+                title={totalSupply > 0 ? totalSupply.toLocaleString() : "N/A"}
               >
-                Max Supply
-              </span>
-              <span className="stats-value">
-                {hasMetadataMaxSupply
-                  ? maxSupply > 0
-                    ? fmt(maxSupply)
-                    : "∞"
-                  : "N/A"}
+                {totalSupply > 0 ? fmt(totalSupply) : "N/A"}
               </span>
             </div>
             <div className="stats-token-row">
               <span className="stats-label">Price</span>
               <span className="stats-value">
                 {hasPrice ? formatCompactUsdPrice(tokenInfo.price) : "N/A"}
-              </span>
-            </div>
-            <div className="stats-token-row">
-              <span
-                className="stats-label"
-                title="Combined percentage of current supply held by the top ten wallets"
-              >
-                Top 10 Hold
-              </span>
-              <span className="stats-value stats-value-highlight">
-                {top10share}%
               </span>
             </div>
           </div>
@@ -539,9 +602,17 @@ export default function StatsPanel({
                   const deltaBalance = Number(mover?.deltaBalance || 0);
                   const deltaPctLabel = formatTopMoverDeltaPct(mover?.deltaPct);
                   const moverAddress = String(mover?.address || "").trim();
-                  const label = String(mover?.label || "").trim();
+                  const identity = resolveWalletIdentity(mover);
                   const previousBalance = Number(mover?.previousBalance || 0);
                   const latestBalance = Number(mover?.latestBalance || 0);
+                  const compactDelta = `${
+                    deltaBalance > 0 ? "+" : deltaBalance < 0 ? "-" : ""
+                  }${fmt(Math.abs(deltaBalance))}`;
+                  const subLabel =
+                    identity.customAlias ||
+                    identity.systemLabel ||
+                    identity.roleFull ||
+                    "";
 
                   return (
                     <div
@@ -552,18 +623,25 @@ export default function StatsPanel({
                         <span className="holder-rank">#{index + 1}</span>
                         <div className="stats-addr-col">
                           <span className="holder-addr" title={moverAddress}>
-                            {shortenAddress(mover?.address)}
+                            {identity.customAlias
+                              ? identity.customAlias
+                              : shortenAddress(mover?.address)}
                           </span>
-                          {label && (
-                            <span className="stats-addr-label" title={label}>
-                              {label}
+                          {(subLabel || identity.roleShort) && (
+                            <span
+                              className="stats-addr-label"
+                              title={identity.roleDescription || subLabel}
+                            >
+                              {identity.roleShort && subLabel !== identity.roleShort
+                                ? `${identity.roleShort} · ${subLabel}`
+                                : subLabel || identity.roleShort}
                             </span>
                           )}
                         </div>
                       </div>
 
                       <div className="stats-mover-middle">
-                        {/* Mini Sparkline - Simple bar to show trend */}
+                        {/* Mini Sparkline - Proportional bar to show relative magnitude */}
                         <div
                           className="stats-mini-sparkline"
                           title={`Changed from ${fmt(previousBalance)} to ${fmt(latestBalance)}`}
@@ -571,7 +649,21 @@ export default function StatsPanel({
                           <div
                             className={`sparkline-bar ${deltaBalance > 0 ? "is-positive" : deltaBalance < 0 ? "is-negative" : "is-neutral"}`}
                             style={{
-                              width: `${Math.min(100, Math.abs(deltaBalance) > 0 ? 30 : 5)}%`,
+                              width: `${
+                                Math.abs(deltaBalance) > 0 && maxMoverAbsDelta > 0
+                                  ? Math.max(
+                                      12,
+                                      Math.min(
+                                        100,
+                                        Math.round(
+                                          (Math.abs(deltaBalance) /
+                                            maxMoverAbsDelta) *
+                                            100,
+                                        ),
+                                      ),
+                                    )
+                                  : 5
+                              }%`,
                             }}
                           />
                         </div>
@@ -579,14 +671,22 @@ export default function StatsPanel({
                         {/* Delta Amount & Percentage */}
                         <div
                           className={`stats-delta-stack ${deltaBalance > 0 ? "stats-analytics-delta is-positive" : deltaBalance < 0 ? "stats-analytics-delta is-negative" : "stats-analytics-delta is-neutral"}`}
-                          title={`Previous balance: ${fmt(previousBalance)}`}
+                          title={`Previous: ${fmt(previousBalance)} · Current: ${fmt(latestBalance)}${
+                            Number.isFinite(Number(mover?.deltaPct))
+                              ? ` · Exact change: ${Number(mover.deltaPct) > 0 ? "+" : ""}${Number(mover.deltaPct).toFixed(2)}%`
+                              : ""
+                          }`}
                         >
                           <span className="stats-delta-amount">
-                            {formatTrendDelta(deltaBalance, 2)}
+                            {compactDelta}
                           </span>
-                          <span className="stats-delta-pct">
-                            {deltaPctLabel}
-                          </span>
+                          {mover.isNewHolder ? (
+                            <span className="stats-mover-new-tag">New</span>
+                          ) : (
+                            <span className="stats-delta-pct">
+                              {deltaPctLabel}
+                            </span>
+                          )}
                         </div>
                       </div>
 
@@ -624,105 +724,114 @@ export default function StatsPanel({
             )}
           </div>
 
-          {selectedNode || isConnectionsView ? (
+          {isConnectionsView ? (
             <div className="stats-card stats-clear-connections-card">
               <div className="stats-card-head">
                 <div>
                   <div className="stats-card-kicker">Connection focus</div>
                   <div className="stats-card-summary">
-                    Move from token distribution to wallet-level network tracing
+                    The graph is focused on a selected wallet's network
                   </div>
                 </div>
-                <span className="stats-card-badge">
-                  {isConnectionsView ? "Focused" : "Available"}
-                </span>
+                <span className="stats-card-badge">Focused</span>
               </div>
-              <div className="stats-clear-connections-copy">
-                <div className="stats-section-title stats-clear-connections-title">
-                  Connections
-                </div>
-                <div className="stats-clear-connections-text">
-                  {isConnectionsView
-                    ? "The graph is focused on a selected wallet's network."
-                    : selectedNode
-                      ? "Use the selected wallet to load a focused connections graph."
-                      : ""}
-                </div>
-              </div>
-              {isConnectionsView ? (
-                <div className="map-selected-connection-filter">
-                  <label htmlFor="stats-connection-min">
-                    Minimum connected wallet balance ({selectedTokenSymbol})
-                  </label>
-                  <input
-                    id="stats-connection-min"
-                    type="number"
-                    min="0"
-                    step="any"
-                    inputMode="decimal"
-                    value={connectionMinAmount}
-                    onChange={(event) =>
-                      onConnectionMinAmountChange?.(event.target.value)
-                    }
-                    placeholder="All connections"
-                  />
-                  {Array.isArray(connectionMinPresets) &&
-                  connectionMinPresets.length ? (
-                    <div
-                      className="map-selected-connection-presets"
-                      aria-label="Minimum filter presets"
-                    >
-                      {connectionMinPresets.map((preset) => (
-                        <button
-                          key={preset.value}
-                          type="button"
-                          className="map-selected-connection-preset"
-                          onClick={() =>
-                            onConnectionMinAmountChange?.(preset.value)
-                          }
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                  <div className="map-selected-connection-filter-hint">
-                    Filters by each connected wallet's current balance. Clear
-                    the field to show all.
-                  </div>
-                </div>
-              ) : null}
-              {selectedNode && canShowConnections ? (
+              {hasMinimumConnectionBalance ? (
                 <button
                   type="button"
                   className="stats-connection-cta-button"
-                  onClick={() => onShowConnections?.()}
+                  onClick={() => onRefreshConnections?.()}
                 >
-                  Show Connections
+                  Reset Minimum Filter
                 </button>
               ) : null}
-              {isConnectionsView ? (
-                <>
-                  {hasMinimumConnectionBalance ? (
-                    <button
-                      type="button"
-                      className="stats-connection-cta-button"
-                      onClick={() => onRefreshConnections?.()}
-                    >
-                      Reset Minimum Filter
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="stats-clear-connections-button"
-                    onClick={() => onClearConnections?.()}
-                  >
-                    Clear Connections
-                  </button>
-                </>
-              ) : null}
+              <button
+                type="button"
+                className="stats-clear-connections-button"
+                onClick={() => onClearConnections?.()}
+              >
+                Clear Connections
+              </button>
             </div>
           ) : null}
+
+          {Array.isArray(watchlist) && watchlist.length > 0 ? (
+            <div
+              className="stats-card stats-watchlist-card"
+              role="region"
+              aria-label="My Watchlist"
+            >
+              <div className="stats-card-head">
+                <div>
+                  <div className="stats-card-kicker">My watchlist</div>
+                  <div className="stats-card-summary">
+                    Starred wallets tracked across sessions
+                  </div>
+                </div>
+                <span className="stats-card-badge">{watchlist.length}</span>
+              </div>
+              <div className="stats-watchlist-list">
+                {watchlist.map((entry) => {
+                  const liveNode = holderByIdMap.get(entry.address);
+                  const displayName =
+                    liveNode?.label ||
+                    entry.originalLabel ||
+                    shortenAddress(entry.address);
+                  const currentValue = liveNode ? Number(liveNode.value || 0) : null;
+                  const deltaSinceAdded =
+                    currentValue !== null &&
+                    Number.isFinite(Number(entry.baselineBalance))
+                      ? currentValue - Number(entry.baselineBalance)
+                      : 0;
+                  return (
+                    <div key={entry.address} className="stats-watchlist-row">
+                      <button
+                        type="button"
+                        className="stats-watchlist-jump"
+                        onClick={() => {
+                          if (liveNode) {
+                            onNodeSelect?.(liveNode);
+                          } else {
+                            onJumpToWalletAddress?.(entry.address);
+                          }
+                        }}
+                        title={`Inspect ${entry.address}`}
+                      >
+                        <span className="stats-watchlist-name">
+                          ★ {displayName}
+                        </span>
+                        <span className="stats-watchlist-meta">
+                          {liveNode
+                            ? `${fmt(currentValue)} ${tokenInfo.name}${
+                                Math.abs(deltaSinceAdded) >= 0.01
+                                  ? ` (${formatTrendDelta(deltaSinceAdded, 1)})`
+                                  : ""
+                              }`
+                            : `${shortenAddress(entry.address)} · ${entry.tokenSymbol || tokenInfo.name}`}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="stats-watchlist-remove"
+                        onClick={() => onRemoveWatchlist?.(entry.address)}
+                        aria-label={`Remove ${displayName} from watchlist`}
+                        title="Remove from watchlist"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          <InvestigationsCard
+            investigations={investigations}
+            onDismiss={onDismissInvestigations}
+            onTryInspectWhale={onTryInspectWhale}
+            onTryTracePath={onTryTracePath}
+            onTryCompare={onTryCompare}
+          />
 
           {hasMapStatusError ? (
             <div className="stats-card stats-recovery-card">
@@ -908,19 +1017,33 @@ export default function StatsPanel({
             <div className="holders-list">
               {sorted.slice(0, 15).map((h, i) => {
                 const holderShare = getHolderSharePct(h);
+                const identity = resolveWalletIdentity(h);
 
                 return (
                   <div
                     key={h.id}
                     className={`holder-row ${selectedNode?.id === h.id ? "holder-row-active" : ""}`}
                     onClick={() => onNodeSelect(h)}
+                    title={h.id}
                   >
                     <span className="holder-rank">#{i + 1}</span>
                     <span
                       className="holder-dot"
                       style={{ background: holderPalette[h.type] || "#74b9ff" }}
                     />
-                    <span className="holder-addr">{h.shortAddr}</span>
+                    <span className="holder-identity">
+                      <span className="holder-addr">
+                        {identity.customAlias || identity.systemLabel || h.shortAddr}
+                      </span>
+                      {identity.roleShort ? (
+                        <span
+                          className={`holder-role-tag ${identity.roleTone}`}
+                          title={identity.roleDescription || identity.roleFull}
+                        >
+                          {identity.roleShort}
+                        </span>
+                      ) : null}
+                    </span>
                     <span className="holder-pct">
                       {holderShare.toFixed(2)}%
                     </span>
@@ -934,7 +1057,7 @@ export default function StatsPanel({
       {isTokenMenuOpen ? (
         <div
           className="token-picker-backdrop"
-          onClick={() => setIsTokenMenuOpen(false)}
+          onClick={() => setTokenMenuOpen(false)}
         >
           <div
             className="token-picker-modal"
@@ -952,13 +1075,35 @@ export default function StatsPanel({
               <button
                 type="button"
                 className="token-picker-close"
-                onClick={() => setIsTokenMenuOpen(false)}
+                onClick={() => setTokenMenuOpen(false)}
                 aria-label="Close token picker"
               >
                 ×
               </button>
             </div>
             <div className="token-picker-modal-body">
+              {Array.isArray(availableTokens) && availableTokens.length > 1 ? (
+                <div
+                  className="token-picker-quick-row"
+                  aria-label="Popular tokens"
+                >
+                  {availableTokens.slice(0, 5).map((tokenSymbol) => (
+                    <button
+                      key={`quick-${tokenSymbol}`}
+                      type="button"
+                      className={`token-picker-quick-chip ${tokenSymbol === selectedTokenSymbol ? "is-active" : ""}`}
+                      onClick={() => handleTokenPick(tokenSymbol)}
+                    >
+                      <TokenIcon
+                        symbol={tokenSymbol}
+                        hasOnChainIcon={Boolean(tokenIconSet?.has(tokenSymbol))}
+                        size={15}
+                      />
+                      <span>{tokenSymbol}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               <div className="stats-token-picker-search-wrap">
                 <input
                   ref={tokenSearchInputRef}
@@ -981,7 +1126,16 @@ export default function StatsPanel({
                       role="option"
                       aria-selected={tokenSymbol === selectedTokenSymbol}
                     >
-                      <span>{tokenSymbol}</span>
+                      <span className="stats-token-picker-item-identity">
+                        <TokenIcon
+                          symbol={tokenSymbol}
+                          hasOnChainIcon={Boolean(
+                            tokenIconSet?.has(tokenSymbol),
+                          )}
+                          size={20}
+                        />
+                        <span>{tokenSymbol}</span>
+                      </span>
                       {tokenSymbol === selectedTokenSymbol ? (
                         <span className="token-picker-item-selected">
                           Selected

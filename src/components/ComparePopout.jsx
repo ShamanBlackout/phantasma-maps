@@ -1,8 +1,10 @@
 import { getSnapshotWalletCount } from "../graph/tokenSnapshots";
+import TokenIcon from "./TokenIcon";
 
 export default function ComparePopout({
   activeTokenInfo,
   availableTokenSymbols,
+  tokenIconSet = null,
   comparePopoutRef,
   compareSnapshot,
   compareSnapshotStatus,
@@ -12,6 +14,8 @@ export default function ComparePopout({
   selectedTokenSymbol,
   setCompareTokenSymbol,
   setIsCompareModeOpen,
+  showFeatureTip = false,
+  onDismissFeatureTip,
 }) {
   return (
     <div
@@ -31,6 +35,22 @@ export default function ComparePopout({
           Close
         </button>
       </div>
+      {showFeatureTip ? (
+        <div className="feature-tip-banner" role="note">
+          <span>
+            Tip: Compare Top 10 concentration and whale dominance side-by-side
+            against another token on Phantasma.
+          </span>
+          <button
+            type="button"
+            className="feature-tip-dismiss"
+            onClick={onDismissFeatureTip}
+            aria-label="Dismiss compare tip"
+          >
+            Got it
+          </button>
+        </div>
+      ) : null}
       <label className="app-shell-compare-picker">
         <span>Compare against</span>
         <select
@@ -50,9 +70,19 @@ export default function ComparePopout({
       <div className="app-shell-compare-grid">
         <div>
           <div className="app-shell-compare-kicker">Current</div>
-          <strong>
-            {currentTokenSnapshot?.token || selectedTokenSymbol}
-          </strong>
+          <div className="app-shell-compare-token-head">
+            <TokenIcon
+              symbol={currentTokenSnapshot?.token || selectedTokenSymbol}
+              iconUrl={activeTokenInfo?.iconUrl}
+              hasOnChainIcon={Boolean(
+                tokenIconSet?.has(
+                  currentTokenSnapshot?.token || selectedTokenSymbol,
+                ),
+              )}
+              size={18}
+            />
+            <strong>{currentTokenSnapshot?.token || selectedTokenSymbol}</strong>
+          </div>
           {currentSnapshotStatus ? <p>{currentSnapshotStatus}</p> : null}
           <p>
             Wallets:{" "}
@@ -71,7 +101,18 @@ export default function ComparePopout({
         </div>
         <div>
           <div className="app-shell-compare-kicker">Selected</div>
-          <strong>{compareSnapshot?.token || "N/A"}</strong>
+          <div className="app-shell-compare-token-head">
+            {compareSnapshot?.token ? (
+              <TokenIcon
+                symbol={compareSnapshot.token}
+                hasOnChainIcon={Boolean(
+                  tokenIconSet?.has(compareSnapshot.token),
+                )}
+                size={18}
+              />
+            ) : null}
+            <strong>{compareSnapshot?.token || "N/A"}</strong>
+          </div>
           {compareSnapshotStatus ? <p>{compareSnapshotStatus}</p> : null}
           <p>
             Wallets:{" "}

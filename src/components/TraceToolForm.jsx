@@ -111,6 +111,8 @@ export default function TraceToolForm({
   traceToOptions,
   traceToQuery,
   txExplorerBase = "",
+  showFeatureTip = false,
+  onDismissFeatureTip,
 }) {
   return (
     <form
@@ -150,6 +152,22 @@ export default function TraceToolForm({
         </div>
       </div>
       <div className="map-trace-tool-body">
+        {showFeatureTip ? (
+          <div className="feature-tip-banner" role="note">
+            <span>
+              Tip: Pick any source and destination wallet to highlight the
+              shortest transfer routes and inspect individual hops.
+            </span>
+            <button
+              type="button"
+              className="feature-tip-dismiss"
+              onClick={onDismissFeatureTip}
+              aria-label="Dismiss trace tip"
+            >
+              Got it
+            </button>
+          </div>
+        ) : null}
         <label>
           <span>From wallet</span>
           <input

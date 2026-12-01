@@ -40,7 +40,11 @@ describe("BubbleMap canvas renderer", () => {
     };
     window.requestAnimationFrame = (callback) => window.setTimeout(callback, 0);
     window.cancelAnimationFrame = (frame) => window.clearTimeout(frame);
-    Object.values(canvasContext).forEach((method) => method.mockClear());
+    Object.values(canvasContext).forEach((method) => {
+      if (typeof method?.mockClear === "function") {
+        method.mockClear();
+      }
+    });
   });
 
   afterEach(() => {
@@ -65,6 +69,7 @@ describe("BubbleMap canvas renderer", () => {
 
   it("draws the graph on a canvas and supports keyboard node selection", async () => {
     const onNodeClick = vi.fn();
+    const onReady = vi.fn();
     const nodes = [
       { id: "wallet-a", label: "Wallet A", value: 80, type: "dominant" },
       { id: "wallet-b", label: "Wallet B", value: 20, type: "minor" },
@@ -79,6 +84,9 @@ describe("BubbleMap canvas renderer", () => {
         selectedNodeId={null}
         currentSupply={100}
         colorTheme="dark"
+        moverNodeIds={["wallet-a"]}
+        watchlistedNodeIds={["wallet-b"]}
+        onReady={onReady}
       />,
     );
     const canvas = screen.getByRole("application", {
@@ -86,6 +94,14 @@ describe("BubbleMap canvas renderer", () => {
     });
 
     expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledWith("2d");
+    expect(onReady).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fitToView: expect.any(Function),
+        zoomIn: expect.any(Function),
+        zoomOut: expect.any(Function),
+        focusNodeById: expect.any(Function),
+      }),
+    );
     await waitFor(() => {
       expect(canvasContext.arc).toHaveBeenCalled();
       expect(canvasContext.moveTo).toHaveBeenCalled();
@@ -128,4 +144,33 @@ describe("BubbleMap canvas renderer", () => {
     expect(onNodeClick).toHaveBeenCalledWith(targetNode);
     unmount();
   });
+
+  it.each(["dark", "kcal-red", "ghost-blue", "light"])(
+    "renders skin backdrop and node flourishes cleanly for %s theme",
+    async (colorTheme) => {
+      const nodes = [
+        { id: "wallet-a", label: "Wallet A", value: 80, type: "dominant" },
+        { id: "wallet-b", label: "Wallet B", value: 20, type: "minor" },
+      ];
+      const links = [{ source: "wallet-a", target: "wallet-b" }];
+      const { unmount } = render(
+        <BubbleMap
+          nodes={nodes}
+          links={links}
+          onNodeClick={vi.fn()}
+          onNodeHover={vi.fn()}
+          selectedNodeId="wallet-a"
+          currentSupply={100}
+          colorTheme={colorTheme}
+        />,
+      );
+
+      await waitFor(() => {
+        expect(canvasContext.arc).toHaveBeenCalled();
+        expect(canvasContext.stroke).toHaveBeenCalled();
+      });
+
+      unmount();
+    },
+  );
 });

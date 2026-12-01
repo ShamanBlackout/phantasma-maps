@@ -70,6 +70,7 @@ export default function useActiveTokenInfo({
     return {
       name: selectedTokenSymbol,
       fullName: resolvedFullName,
+      iconUrl: apiTokenInfo?.iconUrl || null,
       chain: resolvedChain,
       totalSupply: resolvedTotalSupply,
       currentSupply: resolvedCurrentSupply,

@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { SKIN_METADATA } from "../theme/holderPalettes";
 
 export default function Header({
   onSearch,
+  onSelectSearchNode,
+  searchSuggestions = [],
+  recentSearches = [],
+  topHolderSuggestion = null,
   onLogoClick,
   searchInputValue,
   tokenInfo,
@@ -32,19 +37,21 @@ export default function Header({
   tutorialHighlightTarget,
 }) {
   const themeOptions = [
-    { value: "dark", label: "Dark" },
-    { value: "light", label: "Light" },
-    { value: "ghost-blue", label: "Ghost Blue" },
-    { value: "kcal-red", label: "Kcal Red" },
+    { value: "dark", label: SKIN_METADATA.dark.label },
+    { value: "kcal-red", label: SKIN_METADATA["kcal-red"].label },
+    { value: "ghost-blue", label: SKIN_METADATA["ghost-blue"].label },
+    { value: "light", label: SKIN_METADATA.light.label },
   ];
   const [input, setInput] = useState("");
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [draftEdgeLimit, setDraftEdgeLimit] = useState(String(graphEdgeLimit));
   const [draftNodeLimit, setDraftNodeLimit] = useState(String(graphNodeLimit));
+  const searchFormRef = useRef(null);
   const settingsRef = useRef(null);
   const settingsTriggerRef = useRef(null);
   const [settingsPopoverStyle, setSettingsPopoverStyle] = useState({});
-  const [isAdvancedSettingsOpen, setIsAdvancedSettingsOpen] = useState(true);
+  const [isAdvancedSettingsOpen, setIsAdvancedSettingsOpen] = useState(false);
 
   useEffect(() => {
     if (!isSettingsOpen) return;
@@ -146,13 +153,46 @@ export default function Header({
 
   function handleSubmit(e) {
     e.preventDefault();
+    setIsSearchFocused(false);
     onSearch(input.trim());
   }
 
   function handleClear() {
     setInput("");
+    setIsSearchFocused(false);
     onSearch("");
   }
+
+  useEffect(() => {
+    if (!isSearchFocused) return undefined;
+
+    function handleOutsidePointerDown(event) {
+      if (searchFormRef.current?.contains(event.target)) return;
+      setIsSearchFocused(false);
+    }
+
+    document.addEventListener("pointerdown", handleOutsidePointerDown);
+    return () =>
+      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+  }, [isSearchFocused]);
+
+  const normalizedSearchInput = input.trim().toLowerCase();
+  const matchingSuggestions = normalizedSearchInput
+    ? (searchSuggestions || [])
+        .filter((item) => {
+          const hay = `${item.label || ""} ${item.id || ""} ${item.shortAddr || ""}`.toLowerCase();
+          return hay.includes(normalizedSearchInput);
+        })
+        .slice(0, 6)
+    : [];
+  const visibleRecentSearches = !normalizedSearchInput
+    ? (recentSearches || []).slice(0, 4)
+    : [];
+  const showSearchSuggestions =
+    isSearchFocused &&
+    (matchingSuggestions.length > 0 ||
+      visibleRecentSearches.length > 0 ||
+      (!normalizedSearchInput && Boolean(topHolderSuggestion)));
 
   function handleSettingsSubmit(event) {
     event?.preventDefault?.();
@@ -282,6 +322,7 @@ export default function Header({
       </div>
 
       <form
+        ref={searchFormRef}
         className={`header-search ${tutorialHighlightTarget === "search" ? "tutorial-highlight" : ""}`}
         onSubmit={handleSubmit}
       >
@@ -299,8 +340,116 @@ export default function Header({
           type="text"
           placeholder="Search address or holder name…"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onFocus={() => setIsSearchFocused(true)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            setIsSearchFocused(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setIsSearchFocused(false);
+            }
+          }}
+          autoComplete="off"
         />
+        {showSearchSuggestions ? (
+          <div
+            className="header-search-suggestions"
+            role="listbox"
+            aria-label="Search suggestions"
+          >
+            {matchingSuggestions.length > 0 ? (
+              <>
+                <div className="header-search-suggestions-label">
+                  Matching Holders
+                </div>
+                {matchingSuggestions.map((node) => (
+                  <button
+                    key={node.id}
+                    type="button"
+                    className="header-search-suggestion-item"
+                    role="option"
+                    onClick={() => {
+                      setInput(node.label || node.id);
+                      setIsSearchFocused(false);
+                      if (onSelectSearchNode) {
+                        onSelectSearchNode(node);
+                      } else {
+                        onSearch(node.id);
+                      }
+                    }}
+                  >
+                    <span>{node.label || node.shortAddr}</span>
+                    <span className="header-search-suggestion-meta">
+                      {node.shortAddr}
+                    </span>
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                {topHolderSuggestion ? (
+                  <>
+                    <div className="header-search-suggestions-label">
+                      Quick Jump
+                    </div>
+                    <button
+                      type="button"
+                      className="header-search-suggestion-item"
+                      role="option"
+                      onClick={() => {
+                        setInput(
+                          topHolderSuggestion.label || topHolderSuggestion.id,
+                        );
+                        setIsSearchFocused(false);
+                        if (onSelectSearchNode) {
+                          onSelectSearchNode(topHolderSuggestion);
+                        } else {
+                          onSearch(topHolderSuggestion.id);
+                        }
+                      }}
+                    >
+                      <span>
+                        Inspect #1 Holder (
+                        {topHolderSuggestion.label ||
+                          topHolderSuggestion.shortAddr}
+                        )
+                      </span>
+                      <span className="header-search-suggestion-meta">
+                        {topHolderSuggestion.shortAddr}
+                      </span>
+                    </button>
+                  </>
+                ) : null}
+                {visibleRecentSearches.length > 0 ? (
+                  <>
+                    <div className="header-search-suggestions-label">
+                      Recent Searches
+                    </div>
+                    {visibleRecentSearches.map((recent) => (
+                      <button
+                        key={recent}
+                        type="button"
+                        className="header-search-suggestion-item"
+                        role="option"
+                        onClick={() => {
+                          setInput(recent);
+                          setIsSearchFocused(false);
+                          onSearch(recent);
+                        }}
+                      >
+                        <span>{recent}</span>
+                        <span className="header-search-suggestion-meta">
+                          Recent
+                        </span>
+                      </button>
+                    ))}
+                  </>
+                ) : null}
+              </>
+            )}
+          </div>
+        ) : null}
         {input && (
           <button
             type="button"
@@ -449,6 +598,39 @@ export default function Header({
                     <option value="detailed">Detailed</option>
                   </select>
                 </label>
+              </div>
+              <div
+                className="header-skin-swatches"
+                role="group"
+                aria-label="Visual skin presets"
+              >
+                {themeOptions.map((themeOption) => {
+                  const meta = SKIN_METADATA[themeOption.value];
+                  const isActive = colorTheme === themeOption.value;
+                  return (
+                    <button
+                      key={themeOption.value}
+                      type="button"
+                      className={`header-skin-swatch-btn ${isActive ? "is-active" : ""}`}
+                      onClick={() => onThemeChange?.(themeOption.value)}
+                      aria-pressed={isActive}
+                      title={meta?.tagline || themeOption.label}
+                    >
+                      <span className="header-skin-swatch-dots" aria-hidden="true">
+                        {(meta?.swatches || []).map((swatch, index) => (
+                          <span
+                            key={`${themeOption.value}-${index}`}
+                            className="header-skin-swatch-dot"
+                            style={{ backgroundColor: swatch }}
+                          />
+                        ))}
+                      </span>
+                      <span className="header-skin-swatch-name">
+                        {themeOption.label}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
             <div className="header-settings-section header-settings-help-section">

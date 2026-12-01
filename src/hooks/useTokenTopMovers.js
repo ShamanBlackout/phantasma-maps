@@ -69,32 +69,55 @@ export default function useTokenTopMovers({
               const parsedDeltaBalance = Number(
                 item?.deltaBalance ?? item?.delta_balance ?? 0,
               );
-              const parsedDeltaPct = Number(
-                item?.deltaPct ?? item?.delta_pct ?? 0,
-              );
+              const rawDeltaPct = item?.deltaPct ?? item?.delta_pct;
+              const parsedDeltaPct =
+                rawDeltaPct === null ||
+                rawDeltaPct === undefined ||
+                rawDeltaPct === ""
+                  ? null
+                  : Number(rawDeltaPct);
               const latestBalance = Number.isFinite(parsedLatestBalance)
                 ? parsedLatestBalance
                 : 0;
               const previousBalance = Number.isFinite(parsedPreviousBalance)
                 ? parsedPreviousBalance
-                : latestBalance - parsedDeltaBalance;
+                : Math.max(0, latestBalance - parsedDeltaBalance);
               const deltaBalance = Number.isFinite(parsedDeltaBalance)
                 ? parsedDeltaBalance
                 : 0;
-              const deltaPct = Number.isFinite(parsedDeltaPct)
-                ? parsedDeltaPct
-                : null;
+              const deltaPct =
+                parsedDeltaPct !== null && Number.isFinite(parsedDeltaPct)
+                  ? parsedDeltaPct
+                  : null;
 
+              const parsedConfidence = Number(
+                item?.labelConfidence ?? item?.label_confidence,
+              );
               return {
                 address: String(item?.address || "").trim(),
                 deltaBalance,
                 deltaPct,
                 latestBalance,
                 previousBalance,
+                isNewHolder: previousBalance <= 0 && latestBalance > 0,
                 label: String(item?.label || item?.name || "").trim(),
+                labelType:
+                  String(item?.labelType || item?.label_type || "").trim() ||
+                  null,
+                labelSource:
+                  String(
+                    item?.labelSource || item?.label_source || "",
+                  ).trim() || null,
+                labelConfidence: Number.isFinite(parsedConfidence)
+                  ? parsedConfidence
+                  : null,
               };
             })
-            .filter((item) => PHANTASMA_ADDRESS_PATTERN.test(item.address));
+            .filter(
+              (item) =>
+                PHANTASMA_ADDRESS_PATTERN.test(item.address) &&
+                item.deltaBalance !== 0,
+            );
 
           normalizedByHorizon[horizon] = normalizedItems;
         });

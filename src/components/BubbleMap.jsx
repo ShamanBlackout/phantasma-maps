@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import * as d3 from "d3";
 import { getGraphThemeStyle, getHolderPalette } from "../theme/holderPalettes";
+import { resolveWalletIdentity } from "../lib/walletLabels";
 import {
   getLayoutPrewarmTicks,
   PREWARM_ALPHA_MIN,
@@ -31,10 +32,124 @@ function getNodeId(endpoint) {
   return typeof endpoint === "object" ? endpoint?.id : endpoint;
 }
 
+/**
+ * Draws a subtle skin-specific screen-space backdrop behind the graph canvas
+ * using only standard 2D path/circle primitives.
+ */
+function drawSkinBackdrop(
+  context,
+  viewportWidth,
+  viewportHeight,
+  pixelRatio,
+  colorTheme,
+) {
+  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  const cx = viewportWidth / 2;
+  const cy = viewportHeight / 2;
+  const minDim = Math.min(viewportWidth, viewportHeight);
+
+  if (colorTheme === "kcal-red") {
+    // Nixie Lab: warm phosphor oscilloscope graticule grid + center ticks.
+    const step = 48;
+    context.strokeStyle = "rgba(255, 146, 64, 0.08)";
+    context.lineWidth = 1;
+    context.globalAlpha = 1;
+    for (let x = cx % step; x < viewportWidth; x += step) {
+      context.beginPath();
+      context.moveTo(x, 0);
+      context.lineTo(x, viewportHeight);
+      context.stroke();
+    }
+    for (let y = cy % step; y < viewportHeight; y += step) {
+      context.beginPath();
+      context.moveTo(0, y);
+      context.lineTo(viewportWidth, y);
+      context.stroke();
+    }
+    context.strokeStyle = "rgba(255, 196, 107, 0.14)";
+    context.beginPath();
+    context.moveTo(cx, 0);
+    context.lineTo(cx, viewportHeight);
+    context.moveTo(0, cy);
+    context.lineTo(viewportWidth, cy);
+    context.stroke();
+    return;
+  }
+
+  if (colorTheme === "ghost-blue") {
+    // Synthwave HUD: tactical cyan/magenta grid + faint horizon & corner brackets.
+    const step = 56;
+    context.strokeStyle = "rgba(0, 240, 255, 0.065)";
+    context.lineWidth = 1;
+    context.globalAlpha = 1;
+    for (let x = cx % step; x < viewportWidth; x += step) {
+      context.beginPath();
+      context.moveTo(x, 0);
+      context.lineTo(x, viewportHeight);
+      context.stroke();
+    }
+    for (let y = cy % step; y < viewportHeight; y += step) {
+      context.beginPath();
+      context.moveTo(0, y);
+      context.lineTo(viewportWidth, y);
+      context.stroke();
+    }
+    context.strokeStyle = "rgba(255, 46, 147, 0.14)";
+    context.beginPath();
+    context.moveTo(0, Math.round(viewportHeight * 0.62));
+    context.lineTo(viewportWidth, Math.round(viewportHeight * 0.62));
+    context.stroke();
+    return;
+  }
+
+  if (colorTheme === "light") {
+    // Studio Industrial: precision matte drafting dot-grid.
+    const step = 32;
+    context.fillStyle = "rgba(24, 28, 34, 0.14)";
+    context.globalAlpha = 1;
+    for (let x = 16; x < viewportWidth; x += step) {
+      for (let y = 16; y < viewportHeight; y += step) {
+        context.beginPath();
+        context.arc(x, y, 0.9, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+    return;
+  }
+
+  // Observatory (default "dark"): concentric astrolabe rings, meridian crosshairs, and deterministic stars.
+  context.strokeStyle = "rgba(229, 185, 92, 0.07)";
+  context.lineWidth = 1;
+  context.globalAlpha = 1;
+  [0.22, 0.36, 0.5].forEach((factor) => {
+    const r = Math.max(40, minDim * factor);
+    context.beginPath();
+    context.arc(cx, cy, r, 0, Math.PI * 2);
+    context.stroke();
+  });
+  context.strokeStyle = "rgba(116, 168, 232, 0.06)";
+  context.beginPath();
+  context.moveTo(cx, 0);
+  context.lineTo(cx, viewportHeight);
+  context.moveTo(0, cy);
+  context.lineTo(viewportWidth, cy);
+  context.stroke();
+
+  context.fillStyle = "rgba(216, 232, 255, 0.16)";
+  for (let i = 0; i < 28; i += 1) {
+    const sx = ((i * 197 + 43) % 997) / 997 * viewportWidth;
+    const sy = ((i * 313 + 71) % 991) / 991 * viewportHeight;
+    context.beginPath();
+    context.arc(sx, sy, i % 4 === 0 ? 1.3 : 0.85, 0, Math.PI * 2);
+    context.fill();
+  }
+}
+
 function BubbleMap({
   nodes,
   links,
   onNodeClick,
+  onNodeDoubleClick,
   onNodeHover,
   selectedNodeId,
   currentSupply,
@@ -46,6 +161,8 @@ function BubbleMap({
   traceNodeIds = [],
   traceLinkKeys = [],
   tracePathHighlights = [],
+  moverNodeIds = [],
+  watchlistedNodeIds = [],
   onReady,
 }) {
   const holderPalette = getHolderPalette(colorTheme);
@@ -60,9 +177,9 @@ function BubbleMap({
     linkWidthActive,
     linkWidthBase,
   } = graphThemeStyle;
-  const bubbleLabelColor = colorTheme === "light" ? "#1f3248" : "white";
+  const bubbleLabelColor = colorTheme === "light" ? "#14171c" : "white";
   const bubblePctColor =
-    colorTheme === "light" ? "rgba(31,50,72,0.72)" : "rgba(255,255,255,0.7)";
+    colorTheme === "light" ? "rgba(20,23,28,0.72)" : "rgba(255,255,255,0.7)";
   const canvasRef = useRef(null);
   const boundsRef = useRef(null);
   const transformRef = useRef(d3.zoomIdentity);
@@ -96,8 +213,11 @@ function BubbleMap({
     traceNodeIds,
     traceLinkKeys,
     tracePathHighlights,
+    moverNodeIds,
+    watchlistedNodeIds,
     currentSupply,
     onNodeClick,
+    onNodeDoubleClick,
     onNodeHover,
   };
 
@@ -173,11 +293,68 @@ function BubbleMap({
       .call(zoom.transform, fitTransform);
   }, []);
 
+  const zoomBy = useCallback((factor) => {
+    const canvas = canvasRef.current;
+    const zoom = zoomRef.current;
+    if (!canvas || !zoom) return;
+
+    lastManualViewportChangeAtRef.current = Date.now();
+    d3.select(canvas)
+      .transition()
+      .duration(160)
+      .call(zoom.scaleBy, factor);
+  }, []);
+
+  const focusNodeById = useCallback((nodeId) => {
+    const targetId = String(nodeId || "").trim();
+    const canvas = canvasRef.current;
+    const zoom = zoomRef.current;
+    const graphData = canvas?.__graphData;
+    const { width, height } = viewportRef.current;
+    if (!targetId || !canvas || !zoom || !graphData || !width || !height) {
+      return;
+    }
+
+    const targetNode = graphData.nodes.find((item) => item.id === targetId);
+    if (
+      !targetNode ||
+      !Number.isFinite(targetNode.x) ||
+      !Number.isFinite(targetNode.y)
+    ) {
+      return;
+    }
+
+    lastManualViewportChangeAtRef.current = Date.now();
+    const currentScale = transformRef.current?.k || 1;
+    const targetScale = Math.max(currentScale, 1.35);
+    const nextTransform = d3.zoomIdentity
+      .translate(
+        width / 2 - targetNode.x * targetScale,
+        height / 2 - targetNode.y * targetScale,
+      )
+      .scale(targetScale);
+
+    d3.select(canvas)
+      .transition()
+      .duration(FIT_DURATION_MS)
+      .call(zoom.transform, nextTransform);
+  }, []);
+
   const fitToViewRef = useRef(fitToView);
   fitToViewRef.current = fitToView;
+  const zoomByRef = useRef(zoomBy);
+  zoomByRef.current = zoomBy;
+  const focusNodeByIdRef = useRef(focusNodeById);
+  focusNodeByIdRef.current = focusNodeById;
   useEffect(() => {
     if (!onReady) return undefined;
-    onReady({ fitToView: () => fitToViewRef.current() });
+    onReady({
+      fitToView: () => fitToViewRef.current(),
+      zoomIn: () => zoomByRef.current(1.32),
+      zoomOut: () => zoomByRef.current(1 / 1.32),
+      focusNodeById: (id) => focusNodeByIdRef.current(id),
+      getCanvas: () => canvasRef.current,
+    });
     return () => onReady(null);
   }, [onReady]);
 
@@ -497,6 +674,14 @@ function BubbleMap({
         canvas.height || viewportHeight * pixelRatio,
       );
 
+      drawSkinBackdrop(
+        context,
+        viewportWidth,
+        viewportHeight,
+        pixelRatio,
+        colorTheme,
+      );
+
       const transform = transformRef.current;
       context.setTransform(
         pixelRatio * transform.k,
@@ -555,6 +740,20 @@ function BubbleMap({
         traceLinkSet.size > 0 ||
         traceNodeColorMap.size > 0 ||
         traceLinkColorMap.size > 0;
+      const moverNodeSet = new Set(
+        (Array.isArray(props.moverNodeIds) ? props.moverNodeIds : []).map(
+          (id) => String(id || "").trim(),
+        ),
+      );
+      const watchlistedNodeSet = new Set(
+        (Array.isArray(props.watchlistedNodeIds)
+          ? props.watchlistedNodeIds
+          : []
+        ).map((id) => String(id || "").trim()),
+      );
+      const pulsePhase = prefersReducedMotion
+        ? 0.5
+        : (Math.sin(performance.now() / 420) + 1) / 2;
 
       simLinks.forEach((link, index) => {
         const sourceId = link.source.id;
@@ -651,6 +850,34 @@ function BubbleMap({
           context.globalAlpha = nodeOpacity * nodeReveal;
         }
 
+        if (moverNodeSet.has(nodeId)) {
+          context.beginPath();
+          context.arc(
+            node.x,
+            node.y,
+            radius + 5 + pulsePhase * 5,
+            0,
+            Math.PI * 2,
+          );
+          context.strokeStyle = graphThemeStyle.moverPulseColor || "#22d3ee";
+          context.lineWidth = 1.6;
+          context.globalAlpha =
+            nodeOpacity * nodeReveal * (0.28 + (1 - pulsePhase) * 0.42);
+          context.stroke();
+          context.globalAlpha = nodeOpacity * nodeReveal;
+        }
+
+        if (watchlistedNodeSet.has(nodeId)) {
+          context.beginPath();
+          context.arc(node.x, node.y, radius + 4.5, 0, Math.PI * 2);
+          context.strokeStyle =
+            graphThemeStyle.watchlistRingColor || "#f4b441";
+          context.lineWidth = 2.2;
+          context.globalAlpha = nodeOpacity * nodeReveal * 0.92;
+          context.stroke();
+          context.globalAlpha = nodeOpacity * nodeReveal;
+        }
+
         const active = nodeId === activeNodeId;
         const fillOpacity = activeNodeId
           ? active
@@ -672,7 +899,9 @@ function BubbleMap({
             ? (graphThemeStyle.hoverStroke ?? "rgba(255,255,255,0.55)")
             : node.isSearchRoot
               ? "#fff3bf"
-              : fillColor;
+              : colorTheme === "light" && !active
+                ? "rgba(28, 32, 38, 0.38)"
+                : fillColor;
         const strokeWidth = active
           ? selectedStrokeWidth
           : isTraced
@@ -690,16 +919,71 @@ function BubbleMap({
           (prefersReducedMotion ? (node.isSearchRoot ? 1 : 0.85) : 0.85);
         context.stroke();
 
+        // Nixie Lab: warm inner filament ring inside major/dominant whale cathodes.
+        if (
+          colorTheme === "kcal-red" &&
+          (node.type === "dominant" || node.type === "major") &&
+          displayRadius > 10
+        ) {
+          context.beginPath();
+          context.arc(node.x, node.y, displayRadius * 0.62, 0, Math.PI * 2);
+          context.strokeStyle = "#fff1c2";
+          context.lineWidth = 1.25;
+          context.globalAlpha = nodeOpacity * nodeReveal * 0.52;
+          context.stroke();
+        }
+
+        // Synthwave HUD: outer cyan reticle ring with 4 cardinal tick marks on active node.
+        if (colorTheme === "ghost-blue" && active) {
+          const reticleRadius = displayRadius + 7;
+          context.beginPath();
+          context.arc(node.x, node.y, reticleRadius, 0, Math.PI * 2);
+          context.moveTo(node.x - reticleRadius - 4, node.y);
+          context.lineTo(node.x - reticleRadius + 2, node.y);
+          context.moveTo(node.x + reticleRadius - 2, node.y);
+          context.lineTo(node.x + reticleRadius + 4, node.y);
+          context.moveTo(node.x, node.y - reticleRadius - 4);
+          context.lineTo(node.x, node.y - reticleRadius + 2);
+          context.moveTo(node.x, node.y + reticleRadius - 2);
+          context.lineTo(node.x, node.y + reticleRadius + 4);
+          context.strokeStyle = "#00f0ff";
+          context.lineWidth = 1.5;
+          context.globalAlpha = nodeOpacity * nodeReveal * 0.88;
+          context.stroke();
+        }
+
         const showLabel = radius > labelThreshold;
         const showPercentage = radius > percentageThreshold;
+        const identity =
+          showLabel && labelReveal > 0 ? resolveWalletIdentity(node) : null;
+        if (
+          identity?.roleShort &&
+          showLabel &&
+          showPercentage &&
+          radius >= 38 &&
+          labelReveal > 0
+        ) {
+          context.globalAlpha = nodeOpacity * labelReveal * 0.85;
+          context.fillStyle = bubblePctColor;
+          context.textAlign = "center";
+          context.textBaseline = "middle";
+          context.font = `700 ${Math.min(radius / 6.5, 9.5)}px Inter, system-ui, sans-serif`;
+          context.fillText(
+            identity.roleShort.toUpperCase(),
+            node.x,
+            node.y - 16,
+          );
+        }
         if (showLabel && labelReveal > 0) {
           context.globalAlpha = nodeOpacity * labelReveal;
           context.fillStyle = bubbleLabelColor;
           context.textAlign = "center";
           context.textBaseline = "middle";
           context.font = `600 ${Math.min(radius / 4.2, 13)}px Inter, system-ui, sans-serif`;
+          const rawLabel =
+            identity?.primaryName || String(node?.label || "");
           const label =
-            node.label.length > 13 ? `${node.label.slice(0, 11)}…` : node.label;
+            rawLabel.length > 13 ? `${rawLabel.slice(0, 11)}…` : rawLabel;
           context.fillText(
             label,
             node.x,
@@ -830,10 +1114,38 @@ function BubbleMap({
     traceNodeIds,
     traceLinkKeys,
     tracePathHighlights,
+    moverNodeIds,
+    watchlistedNodeIds,
     colorTheme,
     currentSupply,
     scheduleRedraw,
   ]);
+
+  useEffect(() => {
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (
+      prefersReducedMotion ||
+      !Array.isArray(moverNodeIds) ||
+      moverNodeIds.length === 0
+    ) {
+      return undefined;
+    }
+
+    let rafId = null;
+    const tickPulse = () => {
+      scheduleRedraw();
+      rafId = window.requestAnimationFrame(tickPulse);
+    };
+    rafId = window.requestAnimationFrame(tickPulse);
+    return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [moverNodeIds, scheduleRedraw]);
 
   function getPointerPosition(event) {
     const canvas = canvasRef.current;
@@ -1010,6 +1322,14 @@ function BubbleMap({
     latestPropsRef.current?.onNodeHover?.(null);
   }
 
+  function handleCanvasDoubleClick(event) {
+    const node = getNodeAtPointer(event);
+    if (!node) return;
+    event.preventDefault();
+    event.stopPropagation();
+    latestPropsRef.current?.onNodeDoubleClick?.(node);
+  }
+
   function handleKeyDown(event) {
     const canvas = canvasRef.current;
     const graphData = canvas?.__graphData;
@@ -1078,6 +1398,7 @@ function BubbleMap({
           }
         }}
         onClick={handleCanvasClick}
+        onDoubleClick={handleCanvasDoubleClick}
         onKeyDown={handleKeyDown}
       />
       <div

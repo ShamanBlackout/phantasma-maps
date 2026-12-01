@@ -1,0 +1,1282 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   4-Skin Redesign Layer
+   - dark       -> Observatory (Astral Cartography)
+   - kcal-red   -> Nixie Lab (Warm filament amber & oscilloscope)
+   - ghost-blue -> Synthwave HUD (Neon outrun tactical console)
+   - light      -> Studio Industrial (Clean ceramic & signal orange)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Visual Skin Swatch Picker (Header Settings) ─────────────────────────── */
+.header-skin-swatches {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.header-skin-swatch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color var(--motion-fast) ease,
+    background var(--motion-fast) ease,
+    transform var(--motion-fast) ease;
+}
+
+.header-skin-swatch-btn:hover {
+  border-color: rgba(var(--accent-rgb), 0.55);
+  background: rgba(var(--accent-rgb), 0.12);
+}
+
+.header-skin-swatch-btn.is-active {
+  border-color: var(--accent-strong);
+  background: rgba(var(--accent-rgb), 0.18);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.25);
+}
+
+.header-skin-swatch-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.header-skin-swatch-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.header-skin-swatch-name {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.app-root.theme-light .header-skin-swatch-btn {
+  border-color: rgba(24, 28, 34, 0.18);
+  background: #ffffff;
+  color: #181c22;
+}
+
+.app-root.theme-light .header-skin-swatch-btn.is-active {
+  border-color: #e84c1e;
+  background: rgba(232, 76, 30, 0.1);
+  box-shadow: 0 0 0 1px rgba(232, 76, 30, 0.25);
+}
+
+.app-root.theme-light .header-skin-swatch-dot {
+  border-color: rgba(24, 28, 34, 0.24);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   1. OBSERVATORY (theme-dark — Default)
+   Astral Cartography, starfield obsidian, brass-tinted hairlines
+   ═══════════════════════════════════════════════════════════════════════════ */
+.app-root.theme-dark {
+  --accent-rgb: 56, 217, 232;
+  --accent-strong: #38d9e8;
+  --accent-alt-rgb: 229, 185, 92;
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  background:
+    radial-gradient(
+      980px 560px at 14% 10%,
+      rgba(56, 217, 232, 0.065),
+      transparent 64%
+    ),
+    radial-gradient(
+      840px 520px at 88% 14%,
+      rgba(229, 185, 92, 0.055),
+      transparent 62%
+    ),
+    linear-gradient(180deg, #050814 0%, #080f23 50%, #040711 100%);
+}
+
+.app-root.theme-dark .header-logo-text,
+.app-root.theme-dark .header-context-title,
+.app-root.theme-dark .stats-panel-title,
+.app-root.theme-dark .map-selected-title,
+.app-root.theme-dark .transfers-modal-title,
+.app-root.theme-dark .onboarding-title {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.app-root.theme-dark .header {
+  background: linear-gradient(
+    180deg,
+    rgba(6, 11, 26, 0.94),
+    rgba(7, 13, 30, 0.96)
+  );
+  border-bottom: 1px solid rgba(229, 185, 92, 0.2);
+}
+
+.app-root.theme-dark .app-shell-bar {
+  background: rgba(6, 10, 24, 0.72);
+  border-bottom-color: rgba(229, 185, 92, 0.14);
+}
+
+.app-root.theme-dark .stats-panel {
+  background: linear-gradient(
+    180deg,
+    rgba(7, 12, 27, 0.94),
+    rgba(5, 8, 19, 0.98)
+  );
+  border-left-color: rgba(229, 185, 92, 0.16);
+}
+
+.app-root.theme-dark .stats-card,
+.app-root.theme-dark .map-selected-info,
+.app-root.theme-dark .map-hover-info,
+.app-root.theme-dark .app-shell-popout {
+  background: linear-gradient(
+    180deg,
+    rgba(13, 21, 44, 0.84),
+    rgba(8, 13, 28, 0.94)
+  );
+  border-color: rgba(229, 185, 92, 0.2);
+  box-shadow:
+    0 14px 32px rgba(2, 5, 14, 0.44),
+    inset 0 1px 0 rgba(229, 185, 92, 0.1);
+}
+
+.app-root.theme-dark .stats-card-kicker,
+.app-root.theme-dark .header-context-eyebrow {
+  color: rgba(229, 185, 92, 0.84);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   2. NIXIE LAB (theme-kcal-red)
+   Warm filament amber, smoked glass tubes, oscilloscope phosphor telemetry
+   ═══════════════════════════════════════════════════════════════════════════ */
+.app-root.theme-kcal-red {
+  --accent-rgb: 255, 122, 26;
+  --accent-strong: #ff7a1a;
+  --accent-alt-rgb: 255, 184, 77;
+  --font-mono-skin: "IBM Plex Mono", "JetBrains Mono", monospace;
+  color: #ffefd9;
+  background:
+    radial-gradient(
+      920px 540px at 14% 10%,
+      rgba(255, 122, 26, 0.08),
+      transparent 64%
+    ),
+    radial-gradient(
+      820px 500px at 88% 18%,
+      rgba(255, 184, 77, 0.06),
+      transparent 66%
+    ),
+    linear-gradient(180deg, #0e0a09 0%, #16100d 52%, #0a0706 100%);
+}
+
+.app-root.theme-kcal-red .main-layout {
+  background:
+    radial-gradient(
+      880px 500px at 50% 48%,
+      rgba(255, 122, 26, 0.045),
+      transparent 70%
+    ),
+    linear-gradient(170deg, rgba(18, 13, 11, 0.96), rgba(10, 7, 6, 0.98));
+}
+
+.app-root.theme-kcal-red .map-area {
+  background: radial-gradient(
+    circle at center,
+    rgba(28, 19, 14, 0.65) 0%,
+    rgba(14, 10, 8, 0.35) 66%,
+    rgba(9, 6, 5, 0.2) 100%
+  );
+}
+
+.app-root.theme-kcal-red .map-area::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 146, 64, 0.025) 0px,
+    rgba(255, 146, 64, 0.025) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+.app-root.theme-kcal-red .header {
+  background: linear-gradient(
+    180deg,
+    rgba(22, 16, 13, 0.95),
+    rgba(15, 11, 9, 0.97)
+  );
+  border-bottom: 1px solid rgba(255, 146, 64, 0.24);
+}
+
+.app-root.theme-kcal-red .header-logo-accent {
+  color: #ffb84d;
+  text-shadow: 0 0 12px rgba(255, 122, 26, 0.48);
+}
+
+.app-root.theme-kcal-red .app-shell-bar {
+  background: rgba(16, 11, 9, 0.84);
+  border-bottom-color: rgba(255, 146, 64, 0.18);
+}
+
+.app-root.theme-kcal-red .stats-panel {
+  background: linear-gradient(
+    180deg,
+    rgba(19, 14, 11, 0.95),
+    rgba(11, 8, 7, 0.98)
+  );
+  border-left-color: rgba(255, 146, 64, 0.2);
+}
+
+.app-root.theme-kcal-red .stats-card,
+.app-root.theme-kcal-red .map-hover-info,
+.app-root.theme-kcal-red .map-selected-info,
+.app-root.theme-kcal-red .transfers-modal,
+.app-root.theme-kcal-red .token-picker-modal,
+.app-root.theme-kcal-red .app-shell-popout,
+.app-root.theme-kcal-red .map-trace-tool,
+.app-root.theme-kcal-red .map-trace-legend {
+  background: linear-gradient(
+    180deg,
+    rgba(28, 20, 16, 0.92),
+    rgba(16, 11, 9, 0.96)
+  );
+  border-color: rgba(255, 146, 64, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 208, 107, 0.08),
+    inset 0 0 18px rgba(255, 122, 26, 0.04),
+    0 14px 28px rgba(6, 4, 3, 0.5);
+}
+
+.app-root.theme-kcal-red .header-status-chip-value,
+.app-root.theme-kcal-red .stats-token-summary-card strong,
+.app-root.theme-kcal-red .stats-value,
+.app-root.theme-kcal-red .holder-pct,
+.app-root.theme-kcal-red .map-selected-stat strong,
+.app-root.theme-kcal-red .app-shell-metric strong {
+  font-family: var(--font-mono-skin);
+  color: #ffc870;
+  text-shadow: 0 0 10px rgba(255, 122, 26, 0.34);
+}
+
+.app-root.theme-kcal-red .stats-card-kicker,
+.app-root.theme-kcal-red .header-context-eyebrow {
+  font-family: var(--font-mono-skin);
+  color: rgba(255, 152, 72, 0.85);
+}
+
+.app-root.theme-kcal-red .app-shell-pill,
+.app-root.theme-kcal-red .app-shell-action-btn,
+.app-root.theme-kcal-red .map-selected-show-transfers {
+  border-color: rgba(255, 146, 64, 0.38);
+  background: rgba(255, 122, 26, 0.14);
+  color: #ffe8c8;
+}
+
+.app-root.theme-kcal-red .app-shell-action-btn:hover,
+.app-root.theme-kcal-red .map-selected-show-transfers:hover {
+  border-color: rgba(255, 192, 102, 0.68);
+  background: rgba(255, 122, 26, 0.24);
+  box-shadow: 0 0 14px rgba(255, 122, 26, 0.22);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   3. SYNTHWAVE HUD (theme-ghost-blue)
+   Neon outrun tactical console, angular geometry, cyan + magenta rails
+   ═══════════════════════════════════════════════════════════════════════════ */
+.app-root.theme-ghost-blue {
+  --accent-rgb: 0, 240, 255;
+  --accent-strong: #00f0ff;
+  --accent-alt-rgb: 255, 46, 147;
+  --font-cyber: "Chakra Petch", "Inter", system-ui, sans-serif;
+  color: #eef4ff;
+  background:
+    radial-gradient(
+      960px 560px at 14% 8%,
+      rgba(0, 240, 255, 0.08),
+      transparent 60%
+    ),
+    radial-gradient(
+      900px 520px at 88% 12%,
+      rgba(255, 46, 147, 0.09),
+      transparent 62%
+    ),
+    linear-gradient(175deg, #080416 0%, #120826 48%, #070312 100%);
+}
+
+.app-root.theme-ghost-blue .main-layout {
+  background:
+    radial-gradient(
+      920px 540px at 24% 48%,
+      rgba(0, 240, 255, 0.055),
+      transparent 68%
+    ),
+    radial-gradient(
+      880px 540px at 82% 44%,
+      rgba(255, 46, 147, 0.065),
+      transparent 70%
+    ),
+    linear-gradient(160deg, rgba(12, 6, 30, 0.94), rgba(7, 4, 18, 0.98));
+}
+
+.app-root.theme-ghost-blue .map-area {
+  background: radial-gradient(
+    circle at center,
+    rgba(24, 12, 54, 0.66) 0%,
+    rgba(12, 6, 29, 0.42) 60%,
+    rgba(7, 3, 18, 0.2) 100%
+  );
+}
+
+.app-root.theme-ghost-blue .header-logo-text,
+.app-root.theme-ghost-blue .header-context-title,
+.app-root.theme-ghost-blue .stats-panel-title,
+.app-root.theme-ghost-blue .stats-section-title,
+.app-root.theme-ghost-blue .map-selected-title,
+.app-root.theme-ghost-blue .app-shell-action-btn,
+.app-root.theme-ghost-blue .app-shell-pill {
+  font-family: var(--font-cyber);
+  letter-spacing: 0.03em;
+}
+
+.app-root.theme-ghost-blue .header {
+  background: linear-gradient(
+    180deg,
+    rgba(12, 6, 30, 0.94),
+    rgba(9, 4, 22, 0.96)
+  );
+  border-bottom: 1px solid rgba(0, 240, 255, 0.28);
+  box-shadow: 0 2px 18px rgba(255, 46, 147, 0.12);
+}
+
+.app-root.theme-ghost-blue .app-shell-bar {
+  background: rgba(11, 5, 28, 0.82);
+  border-bottom-color: rgba(255, 46, 147, 0.24);
+}
+
+.app-root.theme-ghost-blue .stats-panel {
+  background: linear-gradient(
+    180deg,
+    rgba(13, 7, 32, 0.94),
+    rgba(8, 4, 20, 0.98)
+  );
+  border-left: 1px solid rgba(0, 240, 255, 0.24);
+}
+
+.app-root.theme-ghost-blue .stats-card,
+.app-root.theme-ghost-blue .map-selected-info,
+.app-root.theme-ghost-blue .map-hover-info,
+.app-root.theme-ghost-blue .app-shell-popout,
+.app-root.theme-ghost-blue .transfers-modal,
+.app-root.theme-ghost-blue .token-picker-modal,
+.app-root.theme-ghost-blue .map-trace-tool,
+.app-root.theme-ghost-blue .map-trace-legend {
+  border-radius: 4px;
+  background: linear-gradient(
+    180deg,
+    rgba(19, 10, 44, 0.88),
+    rgba(11, 5, 27, 0.95)
+  );
+  border-color: rgba(0, 240, 255, 0.3);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 46, 147, 0.42),
+    0 14px 30px rgba(4, 2, 14, 0.52);
+}
+
+.app-root.theme-ghost-blue .app-shell-action-btn,
+.app-root.theme-ghost-blue .map-selected-show-transfers,
+.app-root.theme-ghost-blue .stats-token-summary-card,
+.app-root.theme-ghost-blue .header-search,
+.app-root.theme-ghost-blue .header-settings-trigger {
+  border-radius: 4px;
+}
+
+.app-root.theme-ghost-blue .app-shell-action-btn:hover,
+.app-root.theme-ghost-blue .map-selected-show-transfers:hover {
+  border-color: #00f0ff;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.28);
+}
+
+.app-root.theme-ghost-blue .stats-card-kicker,
+.app-root.theme-ghost-blue .header-context-eyebrow {
+  color: #ff5cae;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   4. STUDIO INDUSTRIAL (theme-light)
+   Clean ceramic light, tactile hardware edges, recessed LCD metrics, signal orange
+   ═══════════════════════════════════════════════════════════════════════════ */
+.app-root.theme-light {
+  --accent-rgb: 232, 76, 30;
+  --accent-strong: #e84c1e;
+  --accent-alt-rgb: 24, 91, 115;
+  --font-industrial: "DM Sans", "Inter", system-ui, sans-serif;
+  --font-lcd: "JetBrains Mono", monospace;
+  color: #181c22;
+  background: linear-gradient(180deg, #f4f2ec 0%, #eae7df 100%);
+}
+
+.app-root.theme-light,
+.app-root.theme-light button,
+.app-root.theme-light input,
+.app-root.theme-light select {
+  font-family: var(--font-industrial);
+}
+
+.app-root.theme-light .main-layout {
+  background: #ece9e1;
+}
+
+.app-root.theme-light .main-layout::after {
+  background: none;
+}
+
+.app-root.theme-light .map-area {
+  background: radial-gradient(
+    circle at center,
+    #f7f5f0 0%,
+    #efede6 70%,
+    #e7e4dc 100%
+  );
+}
+
+.app-root.theme-light .map-area::after {
+  background: none;
+}
+
+.app-root.theme-light .header {
+  background: #faf9f5;
+  border-bottom: 1.5px solid rgba(24, 28, 34, 0.16);
+  box-shadow: 0 2px 8px rgba(24, 28, 34, 0.05);
+}
+
+.app-root.theme-light .header-logo-text {
+  color: #181c22;
+  font-weight: 700;
+}
+
+.app-root.theme-light .header-logo-accent {
+  color: #e84c1e;
+}
+
+.app-root.theme-light .header-context-eyebrow {
+  color: #e84c1e;
+  font-weight: 700;
+}
+
+.app-root.theme-light .header-context-title {
+  color: #181c22;
+}
+
+.app-root.theme-light .header-search {
+  background: #ffffff;
+  border: 1.5px solid rgba(24, 28, 34, 0.22);
+  box-shadow: inset 0 1px 2px rgba(24, 28, 34, 0.05);
+}
+
+.app-root.theme-light .header-search-input {
+  color: #181c22;
+}
+
+.app-root.theme-light .header-search-btn {
+  background: #181c22;
+  border-color: #181c22;
+  color: #ffffff;
+}
+
+.app-root.theme-light .header-search-btn:hover {
+  background: #e84c1e;
+  border-color: #e84c1e;
+}
+
+.app-root.theme-light .header-sync {
+  background: #f1efe9;
+  border: 1.5px solid rgba(24, 28, 34, 0.16);
+  box-shadow: none;
+}
+
+.app-root.theme-light .header-status-chip-label {
+  color: #525965;
+}
+
+.app-root.theme-light .header-status-chip-value {
+  font-family: var(--font-lcd);
+  color: #181c22;
+}
+
+.app-root.theme-light .app-shell-bar {
+  background: #f4f2ec;
+  border-bottom: 1.5px solid rgba(24, 28, 34, 0.14);
+}
+
+.app-root.theme-light .app-shell-pill {
+  background: #e84c1e;
+  border-color: #c93d14;
+  color: #ffffff;
+}
+
+.app-root.theme-light .app-shell-token-trigger:hover {
+  background: #c93d14;
+  border-color: #a8310e;
+  color: #ffffff;
+}
+
+.app-root.theme-light .app-shell-kicker,
+.app-root.theme-light .app-shell-copy,
+.app-root.theme-light .app-shell-metric-label {
+  color: #4b525e;
+}
+
+.app-root.theme-light .app-shell-metric,
+.app-root.theme-light .stats-token-summary-card {
+  background: #eceae2;
+  border: 1px solid rgba(24, 28, 34, 0.16);
+  box-shadow: inset 0 1px 2px rgba(24, 28, 34, 0.06);
+}
+
+.app-root.theme-light .app-shell-metric strong,
+.app-root.theme-light .stats-token-summary-card strong {
+  font-family: var(--font-lcd);
+  color: #181c22;
+}
+
+.app-root.theme-light .app-shell-action-btn,
+.app-root.theme-light .header-settings-trigger,
+.app-root.theme-light .header-theme-select,
+.app-root.theme-light .header-focus-toggle,
+.app-root.theme-light .stats-panel-toggle,
+.app-root.theme-light .map-hint-fit-btn,
+.app-root.theme-light .map-hint-zoom-btn {
+  background: #ffffff;
+  border: 1.5px solid rgba(24, 28, 34, 0.22);
+  color: #181c22;
+  box-shadow: 0 1px 0 rgba(24, 28, 34, 0.12);
+}
+
+.app-root.theme-light .app-shell-action-btn:hover,
+.app-root.theme-light .header-settings-trigger:hover,
+.app-root.theme-light .header-settings-trigger.is-active,
+.app-root.theme-light .map-hint-fit-btn:hover,
+.app-root.theme-light .map-hint-zoom-btn:hover {
+  background: #f6f4ef;
+  border-color: #e84c1e;
+  color: #181c22;
+}
+
+.app-root.theme-light .stats-panel {
+  background: #f1efe8;
+  border-left: 1.5px solid rgba(24, 28, 34, 0.16);
+  box-shadow: none;
+}
+
+.app-root.theme-light .stats-panel::before {
+  display: none;
+}
+
+.app-root.theme-light .stats-card,
+.app-root.theme-light .map-selected-info,
+.app-root.theme-light .map-hover-info,
+.app-root.theme-light .app-shell-popout,
+.app-root.theme-light .transfers-modal,
+.app-root.theme-light .token-picker-modal,
+.app-root.theme-light .map-trace-tool,
+.app-root.theme-light .map-trace-legend {
+  background: #faf9f5;
+  border: 1.5px solid rgba(24, 28, 34, 0.16);
+  box-shadow: 0 6px 18px rgba(24, 28, 34, 0.08);
+}
+
+.app-root.theme-light .stats-card-kicker {
+  color: #e84c1e;
+}
+
+.app-root.theme-light .stats-card-summary,
+.app-root.theme-light .stats-panel-subtitle,
+.app-root.theme-light .stats-label,
+.app-root.theme-light .legend-label,
+.app-root.theme-light .map-selected-note,
+.app-root.theme-light .map-selected-kicker,
+.app-root.theme-light .map-selected-actions-title {
+  color: #4b525e;
+}
+
+.app-root.theme-light .stats-token-name,
+.app-root.theme-light .stats-value,
+.app-root.theme-light .holder-addr,
+.app-root.theme-light .map-selected-title,
+.app-root.theme-light .map-selected-stat strong,
+.app-root.theme-light .stats-watchlist-name {
+  color: #181c22;
+}
+
+.app-root.theme-light .holder-pct,
+.app-root.theme-light .stats-value-highlight {
+  font-family: var(--font-lcd);
+  color: #c93d14;
+}
+
+.app-root.theme-light .stats-token-row,
+.app-root.theme-light .holder-row,
+.app-root.theme-light .legend-row {
+  background: #f3f1eb;
+  border-color: rgba(24, 28, 34, 0.12);
+  box-shadow: none;
+}
+
+.app-root.theme-light .holder-row:hover {
+  background: #e9e6dd;
+}
+
+.app-root.theme-light .map-selected-show-transfers,
+.app-root.theme-light .stats-connection-cta-button {
+  background: #181c22;
+  border-color: #181c22;
+  color: #ffffff;
+}
+
+.app-root.theme-light .map-selected-show-transfers.is-secondary {
+  background: #ffffff;
+  border-color: rgba(24, 28, 34, 0.24);
+  color: #181c22;
+}
+
+.app-root.theme-light .map-selected-show-transfers:hover {
+  background: #e84c1e;
+  border-color: #e84c1e;
+  color: #ffffff;
+}
+
+.app-root.theme-light .map-live-insight-bar {
+  background: #faf9f5;
+  border: 1.5px solid rgba(24, 28, 34, 0.2);
+  color: #181c22;
+}
+
+.app-root.theme-light .map-live-insight-badge {
+  background: rgba(232, 76, 30, 0.12);
+  color: #c93d14;
+}
+
+.app-root.theme-light .map-live-insight-cta {
+  background: #181c22;
+  border-color: #181c22;
+  color: #ffffff;
+}
+
+.app-root.theme-light .map-live-insight-cta:hover {
+  background: #e84c1e;
+  border-color: #e84c1e;
+}
+
+.app-root.theme-light .app-toast-banner {
+  background: #181c22;
+  border-color: #e84c1e;
+  color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-root.theme-kcal-red .map-area::before {
+    display: none;
+  }
+
+  .header-skin-swatch-btn {
+    transition: none;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Theme-Specific Loading Screens
+   ═══════════════════════════════════════════════════════════════════════════ */
+@keyframes loader-astro-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes loader-astro-spin-rev {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes nixie-filament-hum {
+  0%,
+  100% {
+    opacity: 1;
+    filter: brightness(1);
+  }
+  50% {
+    opacity: 0.92;
+    filter: brightness(1.08);
+  }
+}
+
+@keyframes nixie-scope-flow {
+  from {
+    stroke-dashoffset: 60;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes hud-radar-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes industrial-led-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 8px rgba(232, 76, 30, 0.7);
+  }
+  50% {
+    opacity: 0.55;
+    box-shadow: 0 0 2px rgba(232, 76, 30, 0.3);
+  }
+}
+
+.loader-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-align: center;
+  margin-bottom: 10px;
+}
+
+/* ── 1. Observatory Loader (theme-dark) ─────────────────────────────────── */
+.app-root .map-loading-overlay.loader-theme-observatory {
+  background:
+    radial-gradient(
+      420px 320px at 50% 45%,
+      rgba(56, 217, 232, 0.11),
+      transparent 70%
+    ),
+    radial-gradient(
+      620px 420px at 50% 50%,
+      rgba(229, 185, 92, 0.08),
+      transparent 72%
+    ),
+    rgba(5, 8, 20, 0.88);
+}
+
+.loader-theme-observatory .loader-kicker {
+  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  color: rgba(229, 185, 92, 0.88);
+}
+
+.loader-observatory-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.loader-astrolabe-svg {
+  width: 112px;
+  height: 112px;
+  overflow: visible;
+}
+
+.loader-astro-crosshairs line {
+  stroke: rgba(229, 185, 92, 0.22);
+  stroke-width: 1;
+}
+
+.loader-astro-outer {
+  stroke: rgba(229, 185, 92, 0.45);
+  stroke-width: 1.25;
+  stroke-dasharray: 3 5;
+  transform-origin: 60px 60px;
+  animation: loader-astro-spin 22s linear infinite;
+}
+
+.loader-astro-orbit {
+  transform-origin: 60px 60px;
+  animation: loader-astro-spin-rev 14s linear infinite;
+}
+
+.loader-astro-ellipse {
+  stroke: rgba(56, 217, 232, 0.3);
+  stroke-width: 1;
+}
+
+.loader-astro-planet {
+  fill: #e5b95c;
+}
+
+.loader-astro-track {
+  stroke: rgba(56, 217, 232, 0.16);
+  stroke-width: 2.5;
+}
+
+.loader-astro-fill {
+  stroke: #38d9e8;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 60px 60px;
+  transition: stroke-dashoffset 280ms linear;
+}
+
+.loader-astro-pct {
+  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-size: 16px;
+  font-weight: 700;
+  fill: #eef6ff;
+}
+
+.loader-theme-observatory .map-loading-stage {
+  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  color: #cbe9f8;
+}
+
+.loader-theme-observatory .map-loading-evidence {
+  color: rgba(229, 185, 92, 0.78);
+}
+
+/* ── 2. Nixie Lab Loader (theme-kcal-red) ───────────────────────────────── */
+.app-root .map-loading-overlay.loader-theme-nixie {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 146, 64, 0.045) 0 1px,
+      transparent 1px 28px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 146, 64, 0.045) 0 1px,
+      transparent 1px 28px
+    ),
+    radial-gradient(
+      440px 280px at 50% 48%,
+      rgba(255, 122, 26, 0.14),
+      rgba(14, 10, 8, 0.94) 72%
+    );
+}
+
+.loader-theme-nixie .loader-kicker {
+  font-family: var(--font-mono-skin, "JetBrains Mono", monospace);
+  color: rgba(255, 168, 88, 0.9);
+}
+
+.loader-nixie-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.nixie-tube-bank {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.nixie-tube {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.nixie-tube-glass {
+  position: relative;
+  width: 40px;
+  height: 58px;
+  border-radius: 18px 18px 6px 6px;
+  border: 1px solid rgba(255, 166, 92, 0.36);
+  background: linear-gradient(
+    180deg,
+    rgba(40, 26, 19, 0.95) 0%,
+    rgba(22, 14, 11, 0.98) 100%
+  );
+  box-shadow:
+    inset 0 2px 10px rgba(255, 130, 32, 0.14),
+    inset 0 0 0 1px rgba(255, 224, 178, 0.06),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.nixie-ghost-digit,
+.nixie-active-digit {
+  grid-area: 1 / 1;
+  font-family: var(--font-mono-skin, "JetBrains Mono", monospace);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.nixie-ghost-digit {
+  color: rgba(255, 146, 64, 0.1);
+}
+
+.nixie-active-digit {
+  color: #ffc56b;
+  text-shadow:
+    0 0 8px rgba(255, 140, 36, 0.92),
+    0 0 18px rgba(255, 96, 16, 0.72);
+  animation: nixie-filament-hum 1.8s ease-in-out infinite;
+}
+
+.nixie-tube-base {
+  width: 34px;
+  height: 6px;
+  margin-top: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #3b2a20, #694933, #3b2a20);
+  border: 1px solid rgba(255, 160, 86, 0.25);
+}
+
+.nixie-unit-bulb {
+  font-family: var(--font-mono-skin, "JetBrains Mono", monospace);
+  font-size: 16px;
+  font-weight: 700;
+  color: #ff9c42;
+  padding-bottom: 12px;
+  text-shadow: 0 0 10px rgba(255, 122, 26, 0.78);
+}
+
+.nixie-scope-svg {
+  width: 170px;
+  height: 22px;
+}
+
+.nixie-scope-wave {
+  stroke: #ffb347;
+  stroke-width: 1.8;
+  stroke-dasharray: 12 6;
+  animation: nixie-scope-flow 1.4s linear infinite;
+}
+
+.nixie-progress-rail {
+  width: 170px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 146, 64, 0.14);
+  border: 1px solid rgba(255, 146, 64, 0.28);
+  overflow: hidden;
+}
+
+.nixie-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ff7a1a, #ffd06b);
+  box-shadow: 0 0 10px rgba(255, 146, 64, 0.75);
+  transition: width 260ms linear;
+}
+
+.loader-theme-nixie .map-loading-stage,
+.loader-theme-nixie .map-loading-evidence {
+  font-family: var(--font-mono-skin, "JetBrains Mono", monospace);
+  color: #ffdcb0;
+}
+
+.loader-theme-nixie .map-loading-evidence {
+  color: rgba(255, 178, 102, 0.76);
+}
+
+/* ── 3. Synthwave HUD Loader (theme-ghost-blue) ─────────────────────────── */
+.app-root .map-loading-overlay.loader-theme-synthwave {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(0, 240, 255, 0.03) 0 1px,
+      transparent 1px 3px
+    ),
+    radial-gradient(
+      460px 300px at 50% 42%,
+      rgba(255, 46, 147, 0.16),
+      transparent 70%
+    ),
+    radial-gradient(
+      540px 320px at 50% 62%,
+      rgba(0, 240, 255, 0.12),
+      transparent 72%
+    ),
+    rgba(8, 4, 22, 0.9);
+}
+
+.loader-theme-synthwave .loader-kicker {
+  font-family: var(--font-cyber, "Chakra Petch", sans-serif);
+  color: #00f0ff;
+  text-shadow: 0 0 10px rgba(0, 240, 255, 0.55);
+}
+
+.loader-synthwave-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.hud-frame {
+  position: relative;
+  padding: 14px 20px;
+  border-radius: 4px;
+  background: rgba(14, 7, 34, 0.78);
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 0 28px rgba(255, 46, 147, 0.18);
+}
+
+.hud-bracket {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: #ff2e93;
+  border-style: solid;
+}
+
+.hud-bracket-tl {
+  top: -1px;
+  left: -1px;
+  border-width: 2px 0 0 2px;
+}
+
+.hud-bracket-tr {
+  top: -1px;
+  right: -1px;
+  border-width: 2px 2px 0 0;
+}
+
+.hud-bracket-bl {
+  bottom: -1px;
+  left: -1px;
+  border-width: 0 0 2px 2px;
+}
+
+.hud-bracket-br {
+  bottom: -1px;
+  right: -1px;
+  border-width: 0 2px 2px 0;
+}
+
+.hud-radar-svg {
+  width: 96px;
+  height: 96px;
+}
+
+.hud-sun-slices rect {
+  fill: rgba(14, 7, 34, 0.95);
+}
+
+.hud-ring-outer {
+  stroke: #00f0ff;
+  stroke-width: 1.5;
+  stroke-dasharray: 14 6 4 6;
+  transform-origin: 60px 60px;
+  animation: hud-radar-spin 6s linear infinite;
+}
+
+.hud-ring-inner {
+  stroke: rgba(255, 46, 147, 0.72);
+  stroke-width: 1.25;
+  stroke-dasharray: 8 6;
+  transform-origin: 60px 60px;
+  animation: loader-astro-spin-rev 9s linear infinite;
+}
+
+.hud-pct-text {
+  font-family: var(--font-cyber, "Chakra Petch", sans-serif);
+  font-size: 16px;
+  font-weight: 700;
+  fill: #ffffff;
+  text-shadow: 0 0 8px rgba(0, 240, 255, 0.9);
+}
+
+.hud-segment-rail {
+  display: flex;
+  gap: 4px;
+}
+
+.hud-segment {
+  width: 14px;
+  height: 7px;
+  border-radius: 1px;
+  background: rgba(0, 240, 255, 0.12);
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  transition:
+    background 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.hud-segment.is-lit {
+  background: linear-gradient(90deg, #00f0ff, #ff2e93);
+  border-color: #00f0ff;
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.65);
+}
+
+.loader-theme-synthwave .map-loading-stage {
+  font-family: var(--font-cyber, "Chakra Petch", sans-serif);
+  letter-spacing: 0.04em;
+  color: #e6fbff;
+}
+
+.loader-theme-synthwave .map-loading-evidence {
+  font-family: var(--font-cyber, "Chakra Petch", sans-serif);
+  color: rgba(255, 118, 186, 0.85);
+}
+
+/* ── 4. Studio Industrial Loader (theme-light) ──────────────────────────── */
+.app-root .map-loading-overlay.loader-theme-industrial {
+  background:
+    radial-gradient(rgba(24, 28, 34, 0.14) 1px, transparent 1px) 0 0 / 22px 22px,
+    rgba(240, 237, 230, 0.93);
+}
+
+.industrial-loader-unit {
+  width: 240px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #faf9f5;
+  border: 1.5px solid rgba(24, 28, 34, 0.22);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 12px 28px rgba(24, 28, 34, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.industrial-unit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.industrial-unit-id {
+  font-family: var(--font-industrial, "DM Sans", sans-serif);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #4b525e;
+}
+
+.industrial-status-led {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #e84c1e;
+  animation: industrial-led-pulse 1.3s ease-in-out infinite;
+}
+
+.industrial-lcd-bezel {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #181c22;
+  border: 1px solid #0e1014;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.industrial-lcd-label {
+  font-family: var(--font-lcd, "JetBrains Mono", monospace);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: rgba(235, 240, 245, 0.62);
+}
+
+.industrial-lcd-value {
+  font-family: var(--font-lcd, "JetBrains Mono", monospace);
+  font-size: 24px;
+  font-weight: 700;
+  color: #ff7c52;
+  letter-spacing: 0.04em;
+}
+
+.industrial-gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.industrial-gauge-ticks {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  height: 6px;
+}
+
+.industrial-tick {
+  width: 1px;
+  height: 3px;
+  background: rgba(24, 28, 34, 0.28);
+}
+
+.industrial-tick.is-major {
+  height: 6px;
+  background: rgba(24, 28, 34, 0.62);
+}
+
+.industrial-bar-track {
+  height: 6px;
+  border-radius: 3px;
+  background: #e6e2d8;
+  border: 1px solid rgba(24, 28, 34, 0.16);
+  overflow: hidden;
+}
+
+.industrial-bar-fill {
+  height: 100%;
+  background: #e84c1e;
+  transition: width 260ms linear;
+}
+
+.loader-theme-industrial .map-loading-stage {
+  font-family: var(--font-industrial, "DM Sans", sans-serif);
+  font-weight: 600;
+  color: #181c22;
+}
+
+.loader-theme-industrial .map-loading-evidence {
+  font-family: var(--font-lcd, "JetBrains Mono", monospace);
+  color: #5b6370;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader-astro-outer,
+  .loader-astro-orbit,
+  .nixie-active-digit,
+  .nixie-scope-wave,
+  .hud-ring-outer,
+  .hud-ring-inner,
+  .industrial-status-led {
+    animation: none !important;
+  }
+
+  .loader-astro-fill,
+  .nixie-progress-fill,
+  .hud-segment,
+  .industrial-bar-fill {
+    transition: none;
+  }
+}

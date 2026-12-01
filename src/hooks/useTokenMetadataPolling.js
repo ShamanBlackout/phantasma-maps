@@ -45,6 +45,18 @@ export default function useTokenMetadataPolling({
       }
 
       const payload = result.payload;
+      const directIcon = String(payload?.iconUrl || "").trim();
+      const nestedMeta = payload?.metadata?.metadata;
+      const fallbackIcon = Array.isArray(nestedMeta)
+        ? String(
+            nestedMeta.find((entry) =>
+              ["icon", "logo", "image", "img"].includes(
+                String(entry?.key || "").trim().toLowerCase(),
+              ),
+            )?.value || "",
+          ).trim()
+        : "";
+      const resolvedIconUrl = directIcon || fallbackIcon || null;
       const metadataMaxSupplyRaw =
         payload?.maxSupplyNormalized ?? payload?.max_supply_normalized;
       const hasMetadataMaxSupply =
@@ -67,6 +79,7 @@ export default function useTokenMetadataPolling({
 
       setApiTokenInfo({
         fullName: String(payload?.name || "").trim(),
+        iconUrl: resolvedIconUrl,
         totalSupply: Number.isFinite(parsedCurrentSupply)
           ? parsedCurrentSupply
           : null,

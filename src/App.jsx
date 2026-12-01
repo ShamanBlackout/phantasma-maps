@@ -16,6 +16,8 @@ import TraceLegend from "./components/TraceLegend";
 import TraceToolForm from "./components/TraceToolForm";
 import MapLoadingOverlay from "./components/MapLoadingOverlay";
 import MobileInspectSheet from "./components/MobileInspectSheet";
+import LiveInsightBar from "./components/LiveInsightBar";
+import ToastBanner from "./components/ToastBanner";
 import useTransactionState from "./hooks/useTransactionState";
 import useUrlState, { readUrlParams } from "./hooks/useUrlState";
 import useTokenMetadataPolling from "./hooks/useTokenMetadataPolling";
@@ -37,6 +39,7 @@ import useFilteredTransactions from "./hooks/useFilteredTransactions";
 import useMapRecoveryState from "./hooks/useMapRecoveryState";
 import useExecutiveSummary from "./hooks/useExecutiveSummary";
 import useCommandPaletteActions from "./hooks/useCommandPaletteActions";
+import useWalletPersonalization from "./hooks/useWalletPersonalization";
 import { ONBOARDING_TUTORIAL_STEPS } from "./data/onboardingSteps";
 import {
   applyCurrentSupplyToNodes,
@@ -117,11 +120,13 @@ import {
   transactionExportRowsToCsv,
 } from "./lib/walletTransactions";
 import { downloadBlobFile } from "./lib/download";
+import { exportSnapshotCardPng } from "./lib/shareCard";
 import { hashToHue, hslToRgbString } from "./lib/color";
 import "./App.css";
 import "./styles/feature-polish.css";
 import "./styles/ux-improvements.css";
 import "./styles/onboarding.css";
+import "./styles/theme-skins.css";
 
 export default function App() {
   const initialUrlParams = useMemo(() => readUrlParams(), []);
@@ -211,6 +216,16 @@ export default function App() {
   });
   const initialRootAddressFromUrlRef = useRef(initialUrlParams.rootAddress);
   const [apiTokenSymbols, setApiTokenSymbols] = useState([]);
+  const [availableTokenIconSymbols, setAvailableTokenIconSymbols] = useState([]);
+  const tokenIconSet = useMemo(
+    () => new Set(availableTokenIconSymbols),
+    [availableTokenIconSymbols],
+  );
+  const [availableSaturnTokenSymbols, setAvailableSaturnTokenSymbols] = useState([]);
+  const saturnTokenSet = useMemo(
+    () => new Set(availableSaturnTokenSymbols),
+    [availableSaturnTokenSymbols],
+  );
   const [apiTokenInfo, setApiTokenInfo] = useState(null);
   const [trackedTokenSupply, setTrackedTokenSupply] = useState(0);
   const [tokenSelectorStatus, setTokenSelectorStatus] = useState("");
@@ -495,8 +510,50 @@ export default function App() {
   const [topMoversMode, setTopMoversMode] = useState("net");
   const [isExportPresetsOpen, setIsExportPresetsOpen] = useState(false);
   const [isMobileInspectOpen, setIsMobileInspectOpen] = useState(false);
+  const [isTokenPickerOpen, setIsTokenPickerOpen] = useState(false);
+  const [isInsightBarDismissed, setIsInsightBarDismissed] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
+  const toastTimerRef = useRef(null);
   const mapLoaderShownAtRef = useRef(0);
   const mapLoadingPhaseShownAtRef = useRef(0);
+  const {
+    watchlist,
+    watchlistedAddressSet,
+    isWatchlisted,
+    toggleWatchlist,
+    removeFromWatchlist,
+    walletAliases,
+    setWalletAlias,
+    recentSearches,
+    addRecentSearch,
+    investigations,
+    markInvestigationDone,
+    dismissInvestigations,
+    featureTipsSeen,
+    markFeatureTipSeen,
+    recordVisitSnapshot,
+    getLastVisitDelta,
+  } = useWalletPersonalization();
+
+  const showToast = useCallback((message) => {
+    if (!message) return;
+    setToastMessage(message);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage("");
+    }, 2600);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) {
@@ -898,16 +955,43 @@ export default function App() {
     const byHorizon = tokenAnalyticsTopMovers[currentKey];
     if (!byHorizon) return [];
     const horizonData = byHorizon[topMoversHorizon] || [];
-    return horizonData.filter((mover) => {
-      if (topMoversMode === "inflows") return mover.deltaBalance > 0;
-      if (topMoversMode === "outflows") return mover.deltaBalance < 0;
-      return true;
-    });
+    const nodeLookup = new Map(
+      (Array.isArray(summaryNodes) ? summaryNodes : [])
+        .filter((node) => node?.id)
+        .map((node) => [node.id, node]),
+    );
+    return horizonData
+      .filter((mover) => {
+        if (topMoversMode === "inflows") return mover.deltaBalance > 0;
+        if (topMoversMode === "outflows") return mover.deltaBalance < 0;
+        return true;
+      })
+      .map((mover) => {
+        const customAlias = walletAliases?.[mover.address] || "";
+        const graphNode = nodeLookup.get(mover.address);
+        const systemLabel =
+          mover.label ||
+          graphNode?.systemLabel ||
+          graphNode?.originalLabel ||
+          "";
+        return {
+          ...mover,
+          systemLabel,
+          customAlias,
+          label: customAlias || systemLabel || "",
+          labelType: mover.labelType || graphNode?.labelType || null,
+          labelSource: mover.labelSource || graphNode?.labelSource || null,
+          labelConfidence:
+            mover.labelConfidence ?? graphNode?.labelConfidence ?? null,
+        };
+      });
   }, [
     selectedTokenSymbol,
+    summaryNodes,
     tokenAnalyticsTopMovers,
     topMoversHorizon,
     topMoversMode,
+    walletAliases,
   ]);
 
   function isPotentialAddress(rawValue) {
@@ -925,6 +1009,8 @@ export default function App() {
       return;
     }
 
+    addRecentSearch(value);
+
     if (isPotentialAddress(value)) {
       setIsTraceToolOpen(false);
       setSelectedTraceDbPathKey("");
@@ -941,6 +1027,7 @@ export default function App() {
       closeTransfersModal();
       setSearchedRootAddress(value);
       setIsConnectionsView(true);
+      markInvestigationDone("exploreNetwork");
       triggerMotionCue("connections");
       return;
     }
@@ -969,6 +1056,7 @@ export default function App() {
     closeTransfersModal();
     setSearchedRootAddress(value);
     setIsConnectionsView(true);
+    markInvestigationDone("exploreNetwork");
     triggerMotionCue("connections");
   }
 
@@ -1032,6 +1120,8 @@ export default function App() {
   useAvailableTokens({
     selectedTokenSymbol,
     setApiTokenSymbols,
+    setAvailableTokenIconSymbols,
+    setAvailableSaturnTokenSymbols,
     setLastApiError,
     setSelectedTokenSymbol,
     setTokenSelectorStatus,
@@ -1290,14 +1380,45 @@ export default function App() {
     isConnectionsView,
   ]);
 
+  const applyAliasesToNodes = useCallback(
+    (nodesList) => {
+      if (!Array.isArray(nodesList) || !nodesList.length) return nodesList;
+      return nodesList.map((node) => {
+        const alias = walletAliases?.[node.id];
+        const systemLabel =
+          node.systemLabel !== undefined
+            ? node.systemLabel
+            : node.originalLabel || "";
+        if (!alias) {
+          return node.systemLabel === systemLabel
+            ? node
+            : { ...node, systemLabel };
+        }
+        return {
+          ...node,
+          systemLabel,
+          originalLabel: node.originalLabel || node.label,
+          customAlias: alias,
+          label: alias,
+        };
+      });
+    },
+    [walletAliases],
+  );
+
   const displayNodes = useMemo(
-    () => applyCurrentSupplyToNodes(mapNodes, activeTokenInfo.currentSupply),
-    [mapNodes, activeTokenInfo.currentSupply],
+    () =>
+      applyAliasesToNodes(
+        applyCurrentSupplyToNodes(mapNodes, activeTokenInfo.currentSupply),
+      ),
+    [applyAliasesToNodes, mapNodes, activeTokenInfo.currentSupply],
   );
   const displaySummaryNodes = useMemo(
     () =>
-      applyCurrentSupplyToNodes(summaryNodes, activeTokenInfo.currentSupply),
-    [summaryNodes, activeTokenInfo.currentSupply],
+      applyAliasesToNodes(
+        applyCurrentSupplyToNodes(summaryNodes, activeTokenInfo.currentSupply),
+      ),
+    [applyAliasesToNodes, summaryNodes, activeTokenInfo.currentSupply],
   );
   const shouldUseSummaryNodesForLegendScope =
     !isConnectionsView && !String(activeGraphRootAddress || "").trim();
@@ -2154,8 +2275,62 @@ export default function App() {
     const copied = await copyTextToClipboard(address);
     if (!copied) return;
     setCopiedAddress(address);
+    showToast("Address copied to clipboard");
     window.setTimeout(() => setCopiedAddress(null), 1400);
   }
+
+  const handleSelectAndFocusNode = useCallback(
+    (node) => {
+      setSelectedNode(node || null);
+      if (node?.id) {
+        markInvestigationDone("inspectWhale");
+        bubbleMapActionsRef.current?.focusNodeById?.(node.id);
+      }
+    },
+    [markInvestigationDone],
+  );
+
+  const handleToggleWatchlist = useCallback(
+    (node) => {
+      const added = toggleWatchlist(node, selectedTokenSymbol);
+      markInvestigationDone("personalizeOrCompare");
+      showToast(
+        added ? "Added wallet to Watchlist" : "Removed wallet from Watchlist",
+      );
+    },
+    [markInvestigationDone, selectedTokenSymbol, showToast, toggleWatchlist],
+  );
+
+  const handleSaveWalletAlias = useCallback(
+    (address, alias) => {
+      setWalletAlias(address, alias);
+      const trimmed = String(alias || "").trim();
+      if (trimmed) {
+        markInvestigationDone("personalizeOrCompare");
+        showToast(`Saved nickname "${trimmed}"`);
+      } else {
+        showToast("Cleared wallet nickname");
+      }
+    },
+    [markInvestigationDone, setWalletAlias, showToast],
+  );
+
+  const handleTraceFromWallet = useCallback(
+    (node) => {
+      const address = String(node?.id || "").trim();
+      if (!address) return;
+      setSearchedRootAddress("");
+      setIsConnectionsView(false);
+      setConnectionsGraphContext(null);
+      setConnectionMinAmount("");
+      setSelectedTraceDbPathKey("");
+      setTraceFromNodeId(address);
+      setTraceFromQuery(address);
+      setIsTraceToolOpen(true);
+      markInvestigationDone("exploreNetwork");
+    },
+    [markInvestigationDone],
+  );
 
   async function handleCopyTransactionHash(hash) {
     const copied = await copyTextToClipboard(hash);
@@ -2399,6 +2574,130 @@ export default function App() {
     renderedGraphLinks,
     renderedGraphNodes,
   });
+
+  const handleShareSnapshot = useCallback(
+    async (node) => {
+      const shareUrl =
+        typeof window !== "undefined" ? window.location.href : "";
+      const copied = shareUrl ? await copyTextToClipboard(shareUrl) : false;
+      const canvas = bubbleMapActionsRef.current?.getCanvas?.() || null;
+      const targetNode = node || resolvedSelectedNode;
+      const exportedPng = await exportSnapshotCardPng({
+        canvas,
+        tokenSymbol: selectedTokenSymbol,
+        title: targetNode
+          ? `${targetNode.label || targetNode.shortAddr} (${selectedTokenSymbol})`
+          : `${selectedTokenSymbol} Distribution Snapshot`,
+        subtitle: targetNode
+          ? targetNode.id
+          : `${renderedGraphNodes.length.toLocaleString()} wallets · ${renderedGraphLinks.length.toLocaleString()} links`,
+        metrics: targetNode
+          ? [
+              {
+                label: "Supply Share",
+                value: fmtSharePct(
+                  targetNode.value,
+                  currentSupplyBase,
+                  targetNode.pct,
+                ),
+              },
+              {
+                label: "Holdings",
+                value: `${fmtTokenAmount(targetNode.value)} ${activeTokenInfo.name}`,
+              },
+              {
+                label: "USD Value",
+                value: fmtUsdAmount(
+                  targetNode.value * Number(activeTokenInfo.price),
+                ),
+              },
+              {
+                label: "Holder Tier",
+                value:
+                  HOLDER_TYPES[targetNode.type]?.label ||
+                  targetNode.type ||
+                  "Holder",
+              },
+            ]
+          : [
+              {
+                label: "Visible Wallets",
+                value: Number(
+                  executiveSummary?.visibleWallets || 0,
+                ).toLocaleString(),
+              },
+              {
+                label: "Top 10 Concentration",
+                value: `${Number(executiveSummary?.concentrationTop10 || 0).toFixed(1)}%`,
+              },
+              {
+                label: "Top Wallet Share",
+                value: `${Number(executiveSummary?.topWalletShare || 0).toFixed(2)}%`,
+              },
+              {
+                label: "Token Price",
+                value: Number.isFinite(Number(activeTokenInfo.price))
+                  ? fmtUsdAmount(Number(activeTokenInfo.price))
+                  : "N/A",
+              },
+            ],
+        theme: colorTheme,
+      });
+
+      if (exportedPng && copied) {
+        showToast("Snapshot card downloaded & link copied");
+      } else if (copied) {
+        showToast("Shareable link copied to clipboard");
+      } else if (exportedPng) {
+        showToast("Snapshot card downloaded");
+      }
+    },
+    [
+      activeTokenInfo.name,
+      activeTokenInfo.price,
+      colorTheme,
+      currentSupplyBase,
+      executiveSummary?.concentrationTop10,
+      executiveSummary?.topWalletShare,
+      executiveSummary?.visibleWallets,
+      renderedGraphLinks.length,
+      renderedGraphNodes.length,
+      resolvedSelectedNode,
+      selectedTokenSymbol,
+      showToast,
+    ],
+  );
+
+  useEffect(() => {
+    recordVisitSnapshot(selectedTokenSymbol, executiveSummary, isMapLoading);
+  }, [executiveSummary, isMapLoading, recordVisitSnapshot, selectedTokenSymbol]);
+
+  const lastVisitDelta = useMemo(
+    () => getLastVisitDelta(selectedTokenSymbol, executiveSummary, isMapLoading),
+    [executiveSummary, getLastVisitDelta, isMapLoading, selectedTokenSymbol],
+  );
+
+  const moverNodeIds = useMemo(
+    () =>
+      currentTokenTopMovers
+        .map((mover) => String(mover?.address || "").trim())
+        .filter(Boolean),
+    [currentTokenTopMovers],
+  );
+
+  const watchlistedNodeIds = useMemo(
+    () => Array.from(watchlistedAddressSet),
+    [watchlistedAddressSet],
+  );
+
+  const topHolderNode = useMemo(() => {
+    if (!filteredNodes.length) return null;
+    return filteredNodes.reduce((best, candidate) =>
+      Number(candidate?.value || 0) > Number(best?.value || 0)
+        ? candidate
+        : best,
+    );
+  }, [filteredNodes]);
 
   const activeTracePathHighlights = useMemo(() => {
     if (traceDbPathHighlights.length) {
@@ -2654,6 +2953,23 @@ export default function App() {
     setSavedViews((current) => current.filter((view) => view.id !== viewId));
   }, []);
 
+  useEffect(() => {
+    if (isCompareModeOpen) {
+      markInvestigationDone("personalizeOrCompare");
+    }
+  }, [isCompareModeOpen, markInvestigationDone]);
+
+  useEffect(() => {
+    if (isTraceToolOpen) {
+      markInvestigationDone("exploreNetwork");
+    }
+  }, [isTraceToolOpen, markInvestigationDone]);
+
+  const exportSnapshotCardPreset = useCallback(async () => {
+    await handleShareSnapshot(null);
+    setIsExportPresetsOpen(false);
+  }, [handleShareSnapshot]);
+
   const exportVisibleGraphPreset = useCallback(() => {
     const graphPayload = {
       token: selectedTokenSymbol,
@@ -2905,6 +3221,10 @@ export default function App() {
     >
       <Header
         onSearch={handleHeaderSearch}
+        onSelectSearchNode={handleSelectAndFocusNode}
+        searchSuggestions={displaySummaryNodes}
+        recentSearches={recentSearches}
+        topHolderSuggestion={topHolderNode}
         onLogoClick={handleGoToInitialSoulGraph}
         searchInputValue={isConnectionsView ? searchedRootAddress : searchQuery}
         tokenInfo={activeTokenInfo}
@@ -2952,8 +3272,11 @@ export default function App() {
       />
       <AppShellBar
         activeLegendLabel={activeLegendLabel}
+        activeTokenIconUrl={activeTokenInfo.iconUrl}
         activeTutorialTarget={activeTutorialTarget}
         activeViewLabel={activeViewLabel}
+        availableTokenSymbols={availableTokenSymbols}
+        tokenIconSet={tokenIconSet}
         canEnhanceTopLevelGraph={canEnhanceTopLevelGraph}
         commandButtonRef={commandButtonRef}
         commandPaletteButtonLabel={commandPaletteButtonLabel}
@@ -2964,6 +3287,8 @@ export default function App() {
         isGraphEnrichmentLoading={isGraphEnrichmentLoading}
         isMobileViewport={isMobileViewport}
         isTraceToolOpen={isTraceToolOpen}
+        onOpenTokenPicker={() => setIsTokenPickerOpen(true)}
+        onSelectTokenSymbol={(token) => setSelectedTokenSymbol(token)}
         renderedGraphLinks={renderedGraphLinks}
         renderedGraphNodes={renderedGraphNodes}
         savedViewsButtonRef={savedViewsButtonRef}
@@ -2998,6 +3323,7 @@ export default function App() {
         <ComparePopout
           activeTokenInfo={activeTokenInfo}
           availableTokenSymbols={availableTokenSymbols}
+          tokenIconSet={tokenIconSet}
           comparePopoutRef={comparePopoutRef}
           compareSnapshot={compareSnapshot}
           compareSnapshotStatus={compareSnapshotStatus}
@@ -3007,6 +3333,8 @@ export default function App() {
           selectedTokenSymbol={selectedTokenSymbol}
           setCompareTokenSymbol={setCompareTokenSymbol}
           setIsCompareModeOpen={setIsCompareModeOpen}
+          showFeatureTip={!featureTipsSeen.compare}
+          onDismissFeatureTip={() => markFeatureTipSeen("compare")}
         />
       ) : null}
       {isDiagnosticsOpen ? (
@@ -3020,6 +3348,7 @@ export default function App() {
         <ExportPresetsPopout
           exportFilteredTransactionsPreset={exportFilteredTransactionsPreset}
           exportPresetsPopoutRef={exportPresetsPopoutRef}
+          exportSnapshotCardPreset={exportSnapshotCardPreset}
           exportTopHoldersPreset={exportTopHoldersPreset}
           exportVisibleGraphPreset={exportVisibleGraphPreset}
           setIsExportPresetsOpen={setIsExportPresetsOpen}
@@ -3060,7 +3389,17 @@ export default function App() {
           <BubbleMap
             nodes={renderedGraphNodes}
             links={renderedGraphLinks}
-            onNodeClick={setSelectedNode}
+            onNodeClick={(node) => {
+              setSelectedNode(node);
+              if (node?.id) {
+                markInvestigationDone("inspectWhale");
+              }
+            }}
+            onNodeDoubleClick={(node) => {
+              if (node?.id) {
+                handleShowNodeConnections(node.id);
+              }
+            }}
             onNodeHover={setHoveredNode}
             selectedNodeId={selectedNode?.id}
             currentSupply={currentSupplyBase}
@@ -3076,10 +3415,33 @@ export default function App() {
             traceNodeIds={activeTraceNodeIds}
             traceLinkKeys={activeTraceLinkKeys}
             tracePathHighlights={activeTracePathHighlights}
+            moverNodeIds={moverNodeIds}
+            watchlistedNodeIds={watchlistedNodeIds}
             onReady={(actions) => {
               bubbleMapActionsRef.current = actions;
             }}
           />
+          {!isInsightBarDismissed && !isMapLoading && !isFocusMode ? (
+            <LiveInsightBar
+              tokenSymbol={selectedTokenSymbol}
+              executiveSummary={executiveSummary}
+              topMovers={currentTokenTopMovers}
+              topHolderNode={topHolderNode}
+              lastVisitDelta={lastVisitDelta}
+              onInspectAddress={(address) => {
+                const match =
+                  displaySummaryNodes.find((n) => n.id === address) ||
+                  filteredNodes.find((n) => n.id === address);
+                if (match) {
+                  handleSelectAndFocusNode(match);
+                } else {
+                  handleShowNodeConnections(address);
+                }
+              }}
+              onInspectNode={handleSelectAndFocusNode}
+              onDismiss={() => setIsInsightBarDismissed(true)}
+            />
+          ) : null}
           <div className="map-global-filter-chips" aria-live="polite">
             {searchQuery ? (
               <button
@@ -3186,17 +3548,21 @@ export default function App() {
                 traceToolPanelRef={traceToolPanelRef}
                 traceToOptions={traceToOptions}
                 traceToQuery={traceToQuery}
+                showFeatureTip={!featureTipsSeen.trace}
+                onDismissFeatureTip={() => markFeatureTipSeen("trace")}
               />
             ) : null}
           </div>
           {isMapLoaderVisible ? (
             <MapLoadingOverlay
               clampedMapLoadingProgress={clampedMapLoadingProgress}
+              colorTheme={colorTheme}
               isMapLoaderExiting={isMapLoaderExiting}
               loadingThemeStyle={loadingThemeStyle}
               mapLoadingAriaStatus={mapLoadingAriaStatus}
               mapLoadingEvidenceDetail={mapLoadingEvidenceDetail}
               mapLoadingStageDetail={mapLoadingStageDetail}
+              tokenSymbol={selectedTokenSymbol}
             />
           ) : null}
           {mapRecoveryState ? (
@@ -3290,6 +3656,12 @@ export default function App() {
                 }}
                 isTransactionsLoading={isSelectedNodeTransactionsLoading}
                 isActivityLoading={isSelectedNodeActivityLoading}
+                isWatchlisted={isWatchlisted(resolvedSelectedNode.id)}
+                onToggleWatchlist={handleToggleWatchlist}
+                walletAlias={walletAliases[resolvedSelectedNode.id] || ""}
+                onSaveWalletAlias={handleSaveWalletAlias}
+                onTraceFromWallet={handleTraceFromWallet}
+                onShareSnapshot={handleShareSnapshot}
               />
             </div>
           )}
@@ -3331,14 +3703,34 @@ export default function App() {
                 <span>{footerMapStatus}</span>
               </span>
             ) : null}
-            <button
-              type="button"
-              className="map-hint-fit-btn"
-              onClick={() => bubbleMapActionsRef.current?.fitToView?.()}
-              title="Fit all bubbles into view"
-            >
-              ⊡ Fit to View
-            </button>
+            <div className="map-zoom-controls">
+              <button
+                type="button"
+                className="map-hint-zoom-btn"
+                onClick={() => bubbleMapActionsRef.current?.zoomIn?.()}
+                aria-label="Zoom in"
+                title="Zoom in"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                className="map-hint-zoom-btn"
+                onClick={() => bubbleMapActionsRef.current?.zoomOut?.()}
+                aria-label="Zoom out"
+                title="Zoom out"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                className="map-hint-fit-btn"
+                onClick={() => bubbleMapActionsRef.current?.fitToView?.()}
+                title="Fit all bubbles into view"
+              >
+                ⊡ Fit to View
+              </button>
+            </div>
           </div>
         </div>
         <StatsPanel
@@ -3348,11 +3740,13 @@ export default function App() {
           topMoversLoading={isTokenTopMoversLoading}
           tokenInfo={activeTokenInfo}
           availableTokens={availableTokenSymbols}
+          tokenIconSet={tokenIconSet}
+          saturnTokenSet={saturnTokenSet}
           selectedTokenSymbol={selectedTokenSymbol}
           onTokenChange={setSelectedTokenSymbol}
           tokenSelectorStatus={tokenSelectorStatus}
           selectedNode={resolvedSelectedNode}
-          onNodeSelect={setSelectedNode}
+          onNodeSelect={handleSelectAndFocusNode}
           copiedAddress={copiedAddress}
           onCopyAddress={handleCopyAddress}
           onOpenTransactions={() => {
@@ -3390,6 +3784,28 @@ export default function App() {
           onTopMoversHorizonChange={setTopMoversHorizon}
           topMoversMode={topMoversMode}
           onTopMoversModeChange={setTopMoversMode}
+          isTokenMenuOpen={isTokenPickerOpen}
+          onOpenTokenPicker={() => setIsTokenPickerOpen(true)}
+          onCloseTokenPicker={() => setIsTokenPickerOpen(false)}
+          watchlist={watchlist}
+          onRemoveWatchlist={(addr) => {
+            removeFromWatchlist(addr);
+            showToast("Removed wallet from Watchlist");
+          }}
+          onJumpToWalletAddress={handleShowNodeConnections}
+          investigations={investigations}
+          onDismissInvestigations={dismissInvestigations}
+          onTryInspectWhale={() => {
+            if (topHolderNode) handleSelectAndFocusNode(topHolderNode);
+          }}
+          onTryTracePath={() => {
+            setSearchedRootAddress("");
+            setIsConnectionsView(false);
+            setConnectionsGraphContext(null);
+            setConnectionMinAmount("");
+            setIsTraceToolOpen(true);
+          }}
+          onTryCompare={() => setIsCompareModeOpen(true)}
         />
       </div>
       <TransactionsModal
@@ -3453,6 +3869,7 @@ export default function App() {
         transactionPage={transactionPage}
         totalTransactionCount={totalTransactionCount}
       />
+      <ToastBanner message={toastMessage} />
     </div>
   );
 }

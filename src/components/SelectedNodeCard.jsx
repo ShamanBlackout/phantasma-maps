@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import SparklineSvg from "./SparklineSvg";
+import { resolveWalletIdentity } from "../lib/walletLabels";
 
 function SelectedNodeCard({
   node,
@@ -25,8 +26,35 @@ function SelectedNodeCard({
   onOpenTransactions,
   isTransactionsLoading,
   isActivityLoading,
+  isWatchlisted = false,
+  onToggleWatchlist,
+  walletAlias = "",
+  onSaveWalletAlias,
+  onTraceFromWallet,
+  onShareSnapshot,
 }) {
   const hasMinimumConnectionBalance = Number(connectionMinAmount) > 0;
+  const [isEditingAlias, setIsEditingAlias] = useState(false);
+  const [aliasDraft, setAliasDraft] = useState(walletAlias || "");
+  const identity = resolveWalletIdentity(node, walletAlias);
+
+  useEffect(() => {
+    setAliasDraft(walletAlias || "");
+    setIsEditingAlias(false);
+  }, [node?.id, walletAlias]);
+
+  function handleAliasSubmit(event) {
+    event.preventDefault();
+    onSaveWalletAlias?.(node.id, aliasDraft);
+    setIsEditingAlias(false);
+  }
+
+  const onChainSecondaryLabel =
+    identity.customAlias &&
+    (identity.systemLabel || identity.roleFull) &&
+    identity.systemLabel !== identity.customAlias
+      ? identity.systemLabel || identity.roleFull
+      : "";
 
   return (
     <div className="map-selected-info is-active">
@@ -37,8 +65,35 @@ function SelectedNodeCard({
             <span className="map-selected-type-pill">
               {node.type || "holder"}
             </span>
+            {identity.roleShort ? (
+              <span
+                className={`wallet-role-pill ${identity.roleTone}`}
+                title={identity.roleDescription || identity.roleFull}
+              >
+                {identity.roleShort}
+              </span>
+            ) : null}
+            {identity.isVerifiedSource || identity.confidencePct !== null ? (
+              <span
+                className={`wallet-confidence-pill ${identity.isVerifiedSource ? "is-verified" : ""}`}
+                title={
+                  identity.isVerifiedSource
+                    ? "Verified from deterministic registry or manual curation"
+                    : `Classifier confidence: ${identity.confidencePct}%`
+                }
+              >
+                {identity.isVerifiedSource
+                  ? "Verified"
+                  : `${identity.confidencePct}% conf`}
+              </span>
+            ) : null}
           </div>
-          <div className="map-selected-title">{node.label}</div>
+          <div className="map-selected-title">{identity.primaryName}</div>
+          {onChainSecondaryLabel ? (
+            <div className="map-selected-role-meta">
+              On-chain: {onChainSecondaryLabel}
+            </div>
+          ) : null}
           <div className="map-selected-addr-row">
             <div className="map-selected-addr">{node.shortAddr}</div>
             <button
@@ -49,6 +104,31 @@ function SelectedNodeCard({
               title="Copy address"
             >
               {copiedAddress === node.id ? "Copied" : "Copy"}
+            </button>
+            <button
+              type="button"
+              className={`map-selected-action map-selected-star-btn ${isWatchlisted ? "is-starred" : ""}`}
+              onClick={() => onToggleWatchlist?.(node)}
+              aria-pressed={isWatchlisted}
+              aria-label={
+                isWatchlisted
+                  ? "Remove wallet from watchlist"
+                  : "Star wallet to watchlist"
+              }
+              title={
+                isWatchlisted ? "Remove from watchlist" : "Star to watchlist"
+              }
+            >
+              {isWatchlisted ? "★ Starred" : "☆ Star"}
+            </button>
+            <button
+              type="button"
+              className="map-selected-action"
+              onClick={() => setIsEditingAlias((editing) => !editing)}
+              aria-label="Edit wallet nickname"
+              title="Add or edit a personal wallet nickname"
+            >
+              {walletAlias ? "Rename" : "Nickname"}
             </button>
             <a
               className="map-selected-action"
@@ -61,6 +141,39 @@ function SelectedNodeCard({
               ↗
             </a>
           </div>
+          {isEditingAlias ? (
+            <form
+              className="map-selected-alias-row"
+              onSubmit={handleAliasSubmit}
+            >
+              <input
+                type="text"
+                className="map-selected-alias-input"
+                value={aliasDraft}
+                onChange={(event) => setAliasDraft(event.target.value)}
+                placeholder="Personal wallet nickname..."
+                aria-label="Wallet nickname"
+                maxLength={48}
+                autoFocus
+              />
+              <button type="submit" className="map-selected-action">
+                Save
+              </button>
+              {walletAlias ? (
+                <button
+                  type="button"
+                  className="map-selected-action"
+                  onClick={() => {
+                    onSaveWalletAlias?.(node.id, "");
+                    setAliasDraft("");
+                    setIsEditingAlias(false);
+                  }}
+                >
+                  Clear
+                </button>
+              ) : null}
+            </form>
+          ) : null}
         </div>
         <button
           type="button"
@@ -198,6 +311,22 @@ function SelectedNodeCard({
         >
           Show All Transactions
         </button>
+        <div className="map-selected-action-row">
+          <button
+            type="button"
+            className="map-selected-show-transfers is-secondary"
+            onClick={() => onTraceFromWallet?.(node)}
+          >
+            Trace from Wallet
+          </button>
+          <button
+            type="button"
+            className="map-selected-show-transfers is-secondary"
+            onClick={() => onShareSnapshot?.(node)}
+          >
+            Share Snapshot
+          </button>
+        </div>
       </div>
     </div>
   );
