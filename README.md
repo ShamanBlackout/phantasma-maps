@@ -295,7 +295,7 @@ React entry point.
     	Load the selected wallet's paginated transactions and its activity sparkline.
 
     src/hooks/useTraceDbPaths.js, useCompareSnapshot.js, usePopoutDismissal.js
-    	Fetch trace paths between two wallets, load the compare-token snapshot, and close shell popouts on an outside click.
+    	Fetch directed trace paths (funds moving from the source wallet to the destination wallet, up to 8 hops, with per-hop transfers), load the compare-token snapshot, and close shell popouts on an outside click.
 
     src/hooks/useActiveTokenInfo.js, useExecutiveSummary.js, useMapRecoveryState.js
     	Derive the merged token info (API metadata, live price, supply), the StatsPanel executive summary, and the empty/error map recovery message.
@@ -303,8 +303,8 @@ React entry point.
     src/hooks/useSelectedNodeTransfers.js, useFilteredTransactions.js
     	Derive the selected wallet's transfer list, then apply the modal's direction, counterparty, time, amount, and USD filters and sort order.
 
-    src/hooks/useTraceComputation.js, useCommandPaletteActions.js
-    	Compute client-side trace paths between two nodes and build the command palette's action list.
+    src/hooks/useCommandPaletteActions.js
+    	Build the command palette's action list.
 
     src/theme/holderPalettes.js
     	Color palettes and graph styling presets by theme.
@@ -565,7 +565,7 @@ The app supports dark, light, ghost-blue, and kcal-red visual themes. Theme stat
     	Connection mode is wallet-centric and can be built from paginated transactions even when the address graph payload is insufficiently detailed by itself.
 
     Shareable URLs
-    	The query string tracks the current view (token, node, address, view, q, legend, density, txdir, txcp, tfrom, tto, tstop, tpath) via history.replaceState, so copying the address bar reproduces it.
+    	The query string tracks the current view (token, node, address, view, q, legend, density, txdir, txcp, tfrom, tto, tpath) via history.replaceState, so copying the address bar reproduces it.
 
     Mobile behavior
     	On mobile, the layout stacks vertically, pan hints remain available, and the stats panel becomes full width below the graph.

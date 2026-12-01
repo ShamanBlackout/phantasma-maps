@@ -2920,7 +2920,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 170px;
+  max-height: 320px;
   overflow-y: auto;
   padding-right: 2px;
 }
@@ -2981,6 +2981,61 @@
 .map-trace-path-action {
   align-self: flex-start;
   margin-top: 4px;
+}
+
+.map-trace-hop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 0 0;
+  padding: 0 0 0 16px;
+  color: rgba(173, 201, 230, 0.84);
+  font-size: 11px;
+}
+
+.map-trace-hop {
+  line-height: 1.35;
+}
+
+.map-trace-hop-route {
+  color: #f1f7ff;
+}
+
+.map-trace-hop-stats {
+  color: rgba(173, 201, 230, 0.7);
+  font-size: 10px;
+}
+
+.map-trace-hop-details summary {
+  cursor: pointer;
+  font-size: 10px;
+  color: rgba(var(--accent-rgb), 0.95);
+}
+
+.map-trace-hop-details ul {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 3px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-trace-hop-details li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 10px;
+}
+
+.map-trace-hop-details a {
+  color: rgba(var(--accent-rgb), 0.95);
+  text-decoration: none;
+}
+
+.map-trace-hop-details a:hover,
+.map-trace-hop-details a:focus-visible {
+  text-decoration: underline;
 }
 
 /* Force trace list scrollbars to use app-themed styling over OS defaults. */
@@ -3135,6 +3190,15 @@
 
 .app-root.theme-light .map-trace-path-item span {
   color: rgba(108, 87, 64, 0.88);
+}
+
+.app-root.theme-light .map-trace-hop-list,
+.app-root.theme-light .map-trace-hop-stats {
+  color: rgba(108, 87, 64, 0.82);
+}
+
+.app-root.theme-light .map-trace-hop-route {
+  color: #5a4330;
 }
 
 .app-root.theme-light .map-trace-legend {

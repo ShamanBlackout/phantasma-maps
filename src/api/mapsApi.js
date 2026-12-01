@@ -92,7 +92,7 @@ export function createTracePathsEndpoint(
   tokenSymbol,
   fromAddress,
   toAddress,
-  { maxHops = 5, limit = 20, stopAtTerminals = true } = {},
+  { maxHops = 5, limit = 20 } = {},
 ) {
   const params = new URLSearchParams({
     token: String(tokenSymbol || "").trim(),
@@ -100,7 +100,6 @@ export function createTracePathsEndpoint(
     to: String(toAddress || "").trim(),
     maxHops: String(maxHops),
     limit: String(limit),
-    stopAtTerminals: stopAtTerminals ? "true" : "false",
   });
   return `${normalizeBase(baseUrl)}/trace/paths?${params.toString()}`;
 }
@@ -363,8 +362,8 @@ export async function fetchTracePaths(
       toAddress: normalizedTo,
       maxHops: Number(options?.maxHops) || 5,
       limit: Number(options?.limit) || 20,
-      stopAtTerminals: options?.stopAtTerminals !== false,
       totalPaths: 0,
+      truncated: false,
       items: [],
     };
   }
@@ -385,18 +384,16 @@ export async function fetchTracePaths(
     );
   }
 
+  const items = Array.isArray(result.payload?.items) ? result.payload.items : [];
   return {
     tokenSymbol: String(result.payload?.tokenSymbol || normalizedToken),
     fromAddress: String(result.payload?.fromAddress || normalizedFrom),
     toAddress: String(result.payload?.toAddress || normalizedTo),
     maxHops: Number(result.payload?.maxHops || options?.maxHops || 5),
     limit: Number(result.payload?.limit || options?.limit || 20),
-    stopAtTerminals:
-      result.payload?.stopAtTerminals !== undefined
-        ? Boolean(result.payload.stopAtTerminals)
-        : options?.stopAtTerminals !== false,
-    totalPaths: Number(result.payload?.totalPaths || 0),
-    items: Array.isArray(result.payload?.items) ? result.payload.items : [],
+    totalPaths: Number(result.payload?.totalPaths || items.length),
+    truncated: result.payload?.truncated === true,
+    items,
   };
 }
 

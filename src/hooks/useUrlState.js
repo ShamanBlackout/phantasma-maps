@@ -19,7 +19,6 @@ export function readUrlParams() {
       txCounterparty: params.get("txcp") || "",
       traceFrom: params.get("tfrom") || "",
       traceTo: params.get("tto") || "",
-      traceStop: params.get("tstop") || "",
       tracePath: params.get("tpath") || "",
     };
   } catch {
@@ -35,7 +34,6 @@ export function readUrlParams() {
       txCounterparty: "",
       traceFrom: "",
       traceTo: "",
-      traceStop: "",
       tracePath: "",
     };
   }
@@ -129,16 +127,8 @@ export default function useUrlState(
         params.delete("tto");
       }
 
-      const normalizedTraceStop = String(options?.traceStopMode || "").trim();
-      if (
-        hasTracePair &&
-        (normalizedTraceStop === "terminal" ||
-          normalizedTraceStop === "through")
-      ) {
-        params.set("tstop", normalizedTraceStop);
-      } else {
-        params.delete("tstop");
-      }
+      // Trace search is always directed now; drop the retired stop-mode param from old links.
+      params.delete("tstop");
 
       const normalizedTracePath = String(
         options?.selectedTraceDbPathKey || "",

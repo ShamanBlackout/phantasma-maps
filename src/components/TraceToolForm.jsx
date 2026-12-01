@@ -1,4 +1,84 @@
 import { TRACE_PATH_COLOR_PALETTE } from "../config/appConfig";
+import { fmtTokenAmount, formatUtcDateTime } from "../lib/format";
+
+function compactId(value, head = 6, tail = 4) {
+  const text = String(value || "");
+  return text.length > head + tail + 1
+    ? `${text.slice(0, head)}…${text.slice(-tail)}`
+    : text;
+}
+
+function TraceHopList({ hops, pathNumber, tokenSymbol, txExplorerBase }) {
+  return (
+    <ol className="map-trace-hop-list" aria-label={`Path ${pathNumber} hops`}>
+      {hops.map((hop, hopIndex) => {
+        const fromAddress = String(hop?.fromAddress || "");
+        const toAddress = String(hop?.toAddress || "");
+        const transactionCount = Number(hop?.transactionCount) || 0;
+        const isCapped = hop?.transactionCountCapped === true;
+        const transactions = Array.isArray(hop?.transactions)
+          ? hop.transactions
+          : [];
+        return (
+          <li
+            key={`${fromAddress}->${toAddress}-${hopIndex}`}
+            className="map-trace-hop"
+          >
+            <div className="map-trace-hop-route">
+              <span title={fromAddress}>{compactId(fromAddress)}</span>
+              {" → "}
+              <span title={toAddress}>{compactId(toAddress)}</span>
+            </div>
+            <div className="map-trace-hop-stats">
+              {isCapped ? "≥" : ""}
+              {fmtTokenAmount(Number(hop?.totalVolume) || 0)} {tokenSymbol} sent
+              {" · "}
+              {transactionCount.toLocaleString()}
+              {isCapped ? "+" : ""} transfer
+              {transactionCount === 1 && !isCapped ? "" : "s"}
+            </div>
+            {transactions.length ? (
+              <details className="map-trace-hop-details">
+                <summary>
+                  Latest {transactions.length.toLocaleString()} transfer
+                  {transactions.length === 1 ? "" : "s"}
+                </summary>
+                <ul>
+                  {transactions.map((transaction) => {
+                    const txHash = String(transaction?.txHash || "");
+                    return (
+                      <li key={`${txHash}-${transaction?.eventIndex}`}>
+                        <span>
+                          {fmtTokenAmount(Number(transaction?.amount) || 0)}{" "}
+                          {tokenSymbol}
+                        </span>
+                        <span>
+                          {transaction?.timestamp
+                            ? formatUtcDateTime(transaction.timestamp)
+                            : "Time unknown"}
+                        </span>
+                        {txHash ? (
+                          <a
+                            href={`${txExplorerBase}${encodeURIComponent(txHash)}`}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            title={`Open transaction ${txHash} on Phantasma Explorer`}
+                          >
+                            {compactId(txHash, 8, 6)} ↗
+                          </a>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            ) : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 export default function TraceToolForm({
   activeTraceStatus,
@@ -17,21 +97,20 @@ export default function TraceToolForm({
   setSelectedTraceDbPathKey,
   setTraceFromNodeId,
   setTraceFromQuery,
-  setTraceStopMode,
   setTraceToNodeId,
   setTraceToQuery,
-  traceComputation,
+  tokenSymbol = "",
   traceDbPathHighlights,
   traceDbPaths,
   traceFromNodeId,
   traceFromOptions,
   traceFromQuery,
   traceListedDbPaths,
-  traceStopMode,
   traceToNodeId,
   traceToolPanelRef,
   traceToOptions,
   traceToQuery,
+  txExplorerBase = "",
 }) {
   return (
     <form
@@ -110,29 +189,6 @@ export default function TraceToolForm({
           </select>
         </label>
         <label>
-          <span>Path stop mode</span>
-          <select
-            className="map-trace-select map-trace-mode-select"
-            value={traceStopMode}
-            onChange={(event) => {
-              setSelectedTraceDbPathKey("");
-              setTraceStopMode(event.target.value);
-            }}
-            aria-label="Trace path stop mode"
-          >
-            <option value="terminal">
-              Stop at hub/high inbound/high outbound
-            </option>
-            <option value="through">
-              Allow passing through terminals
-            </option>
-          </select>
-          <div className="map-trace-option-note">
-            Optional: choose whether paths terminate at labeled
-            hubs/high-flow wallets.
-          </div>
-        </label>
-        <label>
           <span>To wallet</span>
           <input
             type="text"
@@ -201,11 +257,6 @@ export default function TraceToolForm({
           ) : null}
         </div>
         <div className="map-trace-status" aria-live="polite">
-          {Number.isFinite(traceComputation.relevanceScore) ? (
-            <span className="map-trace-score-badge">
-              Relevance {traceComputation.relevanceScore}/100
-            </span>
-          ) : null}
           {isTraceDbPathsLoading ? (
             <span className="map-trace-score-badge">
               Searching DB paths...
@@ -254,6 +305,14 @@ export default function TraceToolForm({
                       hop(s)
                     </strong>
                     <span>{nodePath.join(" → ")}</span>
+                    {Array.isArray(item?.hops) && item.hops.length ? (
+                      <TraceHopList
+                        hops={item.hops}
+                        pathNumber={index + 1}
+                        tokenSymbol={tokenSymbol}
+                        txExplorerBase={txExplorerBase}
+                      />
+                    ) : null}
                     <button
                       type="button"
                       className="map-trace-submit map-trace-path-action"

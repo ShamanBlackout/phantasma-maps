@@ -35,7 +35,6 @@ import useActiveTokenInfo from "./hooks/useActiveTokenInfo";
 import useSelectedNodeTransfers from "./hooks/useSelectedNodeTransfers";
 import useFilteredTransactions from "./hooks/useFilteredTransactions";
 import useMapRecoveryState from "./hooks/useMapRecoveryState";
-import useTraceComputation from "./hooks/useTraceComputation";
 import useExecutiveSummary from "./hooks/useExecutiveSummary";
 import useCommandPaletteActions from "./hooks/useCommandPaletteActions";
 import { ONBOARDING_TUTORIAL_STEPS } from "./data/onboardingSteps";
@@ -401,11 +400,6 @@ export default function App() {
   );
   const [traceToQuery, setTraceToQuery] = useState(() =>
     String(initialUrlParams.traceTo || "").trim(),
-  );
-  const [traceStopMode, setTraceStopMode] = useState(() =>
-    String(initialUrlParams.traceStop || "").trim() === "through"
-      ? "through"
-      : "terminal",
   );
   const [isTraceToolOpen, setIsTraceToolOpen] = useState(() =>
     Boolean(
@@ -841,7 +835,6 @@ export default function App() {
       traceToAddress: isLikelyWalletAddress(String(traceToQuery || "").trim())
         ? String(traceToQuery || "").trim()
         : String(traceToNodeId || "").trim(),
-      traceStopMode,
       selectedTraceDbPathKey,
     }),
     [
@@ -852,7 +845,6 @@ export default function App() {
       searchQuery,
       traceFromNodeId,
       traceFromQuery,
-      traceStopMode,
       traceToNodeId,
       traceToQuery,
       transactionCounterpartyFilter,
@@ -2257,12 +2249,6 @@ export default function App() {
     setSearchQuery,
   });
 
-  const traceComputation = useTraceComputation({
-    filteredLinks,
-    traceFromNodeId,
-    traceToNodeId,
-  });
-
   const selectedTraceDbPath = useMemo(() => {
     if (!selectedTraceDbPathKey) {
       return null;
@@ -2310,10 +2296,9 @@ export default function App() {
     }
 
     const nodeIds = selectedTraceDbPathGraph.nodes.map((node) => node.id);
-    const linkKeys = selectedTraceDbPathGraph.links.flatMap((link) => [
+    const linkKeys = selectedTraceDbPathGraph.links.map((link) =>
       getLinkKey(link.source, link.target),
-      getLinkKey(link.target, link.source),
-    ]);
+    );
 
     return {
       nodeIds,
@@ -2324,30 +2309,7 @@ export default function App() {
     };
   }, [selectedTraceDbPath, selectedTraceDbPathGraph]);
 
-  const traceRenderableDbPaths = useMemo(() => {
-    if (!Array.isArray(traceDbPaths) || !traceDbPaths.length) {
-      return [];
-    }
-
-    return traceDbPaths
-      .filter(
-        (item) => Array.isArray(item?.nodePath) && item.nodePath.length >= 2,
-      )
-      .slice(0, TRACE_PATH_HIGHLIGHT_LIMIT)
-      .sort((left, right) => {
-        const leftHopCount = Number(left?.hopCount) || 0;
-        const rightHopCount = Number(right?.hopCount) || 0;
-        if (leftHopCount !== rightHopCount) {
-          return leftHopCount - rightHopCount;
-        }
-
-        const leftVolume = Number(left?.totalVolume) || 0;
-        const rightVolume = Number(right?.totalVolume) || 0;
-        return rightVolume - leftVolume;
-      })
-      .slice(0, TRACE_PATH_RENDER_LIMIT);
-  }, [traceDbPaths]);
-
+  // The API already ranks paths (fewest hops, then largest bottleneck volume).
   const traceListedDbPaths = useMemo(() => {
     if (!Array.isArray(traceDbPaths) || !traceDbPaths.length) {
       return [];
@@ -2357,20 +2319,13 @@ export default function App() {
       .filter(
         (item) => Array.isArray(item?.nodePath) && item.nodePath.length >= 2,
       )
-      .slice(0, TRACE_PATH_HIGHLIGHT_LIMIT)
-      .sort((left, right) => {
-        const leftHopCount = Number(left?.hopCount) || 0;
-        const rightHopCount = Number(right?.hopCount) || 0;
-        if (leftHopCount !== rightHopCount) {
-          return leftHopCount - rightHopCount;
-        }
-
-        const leftVolume = Number(left?.totalVolume) || 0;
-        const rightVolume = Number(right?.totalVolume) || 0;
-        return rightVolume - leftVolume;
-      })
-      .slice(0, TRACE_PATH_LIST_LIMIT);
+      .slice(0, Math.min(TRACE_PATH_HIGHLIGHT_LIMIT, TRACE_PATH_LIST_LIMIT));
   }, [traceDbPaths]);
+
+  const traceRenderableDbPaths = useMemo(
+    () => traceListedDbPaths.slice(0, TRACE_PATH_RENDER_LIMIT),
+    [traceListedDbPaths],
+  );
 
   const traceDbPathHighlights = useMemo(() => {
     if (!traceListedDbPaths.length) {
@@ -2390,9 +2345,7 @@ export default function App() {
 
       const linkKeys = [];
       for (let nodeIndex = 0; nodeIndex < nodePath.length - 1; nodeIndex += 1) {
-        const source = nodePath[nodeIndex];
-        const target = nodePath[nodeIndex + 1];
-        linkKeys.push(getLinkKey(source, target), getLinkKey(target, source));
+        linkKeys.push(getLinkKey(nodePath[nodeIndex], nodePath[nodeIndex + 1]));
       }
 
       return {
@@ -2472,23 +2425,10 @@ export default function App() {
       ];
     }
 
-    if (traceComputation.nodeIds.length) {
-      return [
-        {
-          pathKey: "local-trace",
-          color: TRACE_PATH_COLOR_PALETTE[0],
-          nodeIds: traceComputation.nodeIds,
-          linkKeys: traceComputation.linkKeys,
-        },
-      ];
-    }
-
     return [];
   }, [
     selectedTraceDbPathRender,
     selectedTraceDbPathKey,
-    traceComputation.linkKeys,
-    traceComputation.nodeIds,
     traceDbPathHighlights,
   ]);
 
@@ -2518,9 +2458,12 @@ export default function App() {
 
   const activeTraceStatus =
     traceDbPathHighlights.length > 0
-      ? `${selectedTraceDbPathRender?.nodeIds?.length ? "Selected path highlighted. " : ""}Showing ${activeTracePathHighlights.length.toLocaleString()} of ${traceDbPaths.length.toLocaleString()} path(s), ranked by shortest hop count then highest volume.`
+      ? `${traceStatusMessage ? `${traceStatusMessage} ` : ""}${
+          selectedTraceDbPathRender?.nodeIds?.length
+            ? "The selected path is highlighted on the map."
+            : `The top ${activeTracePathHighlights.length.toLocaleString()} are drawn on the map.`
+        }`
       : selectedTraceDbPathRender?.status ||
-        traceComputation.status ||
         traceStatusMessage ||
         "Search current map wallets or paste full wallet addresses to trace across database paths.";
 
@@ -2571,7 +2514,6 @@ export default function App() {
     setTraceStatusMessage,
     traceFromAddress,
     traceSearchNonce,
-    traceStopMode,
     traceToAddress,
   });
 
@@ -3230,18 +3172,17 @@ export default function App() {
                 setSelectedTraceDbPathKey={setSelectedTraceDbPathKey}
                 setTraceFromNodeId={setTraceFromNodeId}
                 setTraceFromQuery={setTraceFromQuery}
-                setTraceStopMode={setTraceStopMode}
                 setTraceToNodeId={setTraceToNodeId}
                 setTraceToQuery={setTraceToQuery}
-                traceComputation={traceComputation}
                 traceDbPathHighlights={traceDbPathHighlights}
                 traceDbPaths={traceDbPaths}
                 traceFromNodeId={traceFromNodeId}
                 traceFromOptions={traceFromOptions}
                 traceFromQuery={traceFromQuery}
                 traceListedDbPaths={traceListedDbPaths}
-                traceStopMode={traceStopMode}
                 traceToNodeId={traceToNodeId}
+                tokenSymbol={selectedTokenSymbol}
+                txExplorerBase={PHANTASMA_TX_EXPLORER_BASE}
                 traceToolPanelRef={traceToolPanelRef}
                 traceToOptions={traceToOptions}
                 traceToQuery={traceToQuery}
