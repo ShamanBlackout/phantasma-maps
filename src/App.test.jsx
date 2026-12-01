@@ -427,6 +427,9 @@ test("keeps settings widgets stable under repeated interaction", async () => {
   }
 
   await user.click(settingsTrigger);
+  await user.click(
+    screen.getByRole("button", { name: /show advanced graph controls/i }),
+  );
 
   let edgeInput = screen.getByRole("textbox", {
     name: /visible connections/i,
@@ -590,6 +593,9 @@ test("max graph setting renders all nodes and edges for the selected token", asy
   await user.click(
     screen.getByRole("button", { name: /open graph settings/i }),
   );
+  await user.click(
+    screen.getByRole("button", { name: /show advanced graph controls/i }),
+  );
 
   const initialRenderedStats = container.querySelectorAll(
     ".header-settings-stat strong",
@@ -694,15 +700,17 @@ test("guided tour walks through the tutorial steps", async () => {
     await screen.findByRole("button", { name: /I'm New Here/i }),
   );
 
-  const tour = await screen.findByRole("dialog", { name: "Search Bar" });
-  expect(within(tour).getByText(/Step 1 of 12/i)).toBeInTheDocument();
+  const tour = await screen.findByRole("dialog", {
+    name: "Click Any Whale Bubble",
+  });
+  expect(within(tour).getByText(/Step 1 of 4/i)).toBeInTheDocument();
   expect(within(tour).getByRole("button", { name: "Previous" })).toBeDisabled();
 
   await user.click(within(tour).getByRole("button", { name: "Next" }));
   expect(
-    screen.getByRole("dialog", { name: "Graph Settings" }),
+    screen.getByRole("dialog", { name: "Inspect Wallet & Connections" }),
   ).toBeInTheDocument();
-  expect(screen.getByText(/Step 2 of 12/i)).toBeInTheDocument();
+  expect(screen.getByText(/Step 2 of 4/i)).toBeInTheDocument();
 });
 
 test("keeps the address bar in sync with the current view", async () => {
@@ -1389,4 +1397,225 @@ test("compare against loads a snapshot for another token", async () => {
   });
 
   expect(within(compareDialog).getAllByText(/Wallets:\s+2/i)).toHaveLength(2);
+});
+
+
+test("interactive token pill in shell bar opens the token picker modal", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+
+  await waitFor(() => {
+    expect(screen.getByText(/Showing 2 tracked tokens/i)).toBeInTheDocument();
+  });
+
+  await user.click(
+    screen.getByRole("button", { name: /switch tracked token/i }),
+  );
+
+  expect(
+    screen.getByRole("heading", { name: /select token/i }),
+  ).toBeInTheDocument();
+});
+
+test("starring a wallet and saving a custom nickname persists and updates labels", async () => {
+  const user = userEvent.setup();
+  window.localStorage.setItem("phantasma-maps:onboarding-dismissed", "true");
+  const { container } = render(<App />);
+
+  await waitFor(() => {
+    expect(screen.getByText(/Showing 2 tracked tokens/i)).toBeInTheDocument();
+  });
+
+  const liveInsightRegion = await screen.findByRole("region", {
+    name: /live map insight/i,
+  });
+  await user.click(within(liveInsightRegion).getByRole("button", { name: /inspect/i }));
+
+  const selectedCard = await screen.findByRole("button", {
+    name: /star wallet to watchlist/i,
+  });
+  await user.click(selectedCard);
+
+  expect(
+    screen.getByRole("region", { name: /my watchlist/i }),
+  ).toBeInTheDocument();
+
+  await user.click(
+    screen.getByRole("button", { name: /edit wallet nickname/i }),
+  );
+  const nicknameInput = screen.getByRole("textbox", {
+    name: /wallet nickname/i,
+  });
+  await user.type(nicknameInput, "Core Vault");
+  await user.click(screen.getByRole("button", { name: /^save$/i }));
+
+  expect(
+    within(container.querySelector(".map-selected-info")).getByText("Core Vault"),
+  ).toBeInTheDocument();
+  expect(
+    window.localStorage.getItem("phantasma-maps:wallet-aliases"),
+  ).toContain("Core Vault");
+  expect(
+    window.localStorage.getItem("phantasma-maps:watchlist"),
+  ).toContain("P2K8mNxHvT3qAaBpFsuWcY9JeGKd4kQ7Rmj6CiDyEF");
+});
+
+test("top movers proportional sparkline bars scale relative to the largest mover delta", async () => {
+  const defaultFetch = global.fetch;
+  global.fetch = vi.fn(async (input) => {
+    if (String(input).includes("/top-movers")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          items: [
+            {
+              address: "P2K8mNxHvT3qAaBpFsuWcY9JeGKd4kQ7Rmj6CiDyEF",
+              baselineBalance: 500,
+              latestBalance: 600,
+              deltaBalance: 100,
+              deltaPct: 20,
+            },
+            {
+              address: "P2Kd4TsHvN8wMqBbCpRsuY3K7Je5FXZ9kQ6Lmj4WXyz",
+              baselineBalance: 300,
+              latestBalance: 325,
+              deltaBalance: 25,
+              deltaPct: 8.33,
+            },
+          ],
+        }),
+      };
+    }
+    return defaultFetch(input);
+  });
+
+  const { container } = render(<App />);
+
+  await screen.findByTitle("Changed from 500.00 to 600.00");
+  const bars = container.querySelectorAll(".sparkline-bar");
+  expect(bars).toHaveLength(2);
+  expect(bars[0].style.width).toBe("100%");
+  expect(bars[1].style.width).toBe("25%");
+});
+
+test("live insight bar renders concentration insight and selects top holder", async () => {
+  const user = userEvent.setup();
+  window.localStorage.setItem("phantasma-maps:onboarding-dismissed", "true");
+  const { container } = render(<App />);
+
+  const insightBar = await screen.findByRole("region", {
+    name: /live map insight/i,
+  });
+  expect(insightBar).toHaveTextContent(/Top 10 SOUL wallets control/i);
+
+  await user.click(
+    within(insightBar).getByRole("button", { name: /inspect #1/i }),
+  );
+  expect(container.querySelector(".map-selected-info")).toBeInTheDocument();
+});
+
+
+test("settings theme selector and visual skin swatches switch between all 4 redesigned skins", async () => {
+  const user = userEvent.setup();
+  const { container } = render(<App />);
+
+  await waitFor(() => {
+    expect(screen.getByText(/Showing 2 tracked tokens/i)).toBeInTheDocument();
+  });
+
+  await user.click(
+    screen.getByRole("button", { name: /open graph settings/i }),
+  );
+
+  const themeSelect = screen.getByRole("combobox", { name: /theme/i });
+  expect(
+    within(themeSelect).getByRole("option", { name: "Observatory" }),
+  ).toBeInTheDocument();
+  expect(
+    within(themeSelect).getByRole("option", { name: "Nixie Lab" }),
+  ).toBeInTheDocument();
+  expect(
+    within(themeSelect).getByRole("option", { name: "Synthwave HUD" }),
+  ).toBeInTheDocument();
+  expect(
+    within(themeSelect).getByRole("option", { name: "Studio Industrial" }),
+  ).toBeInTheDocument();
+
+  const swatchesGroup = screen.getByRole("group", {
+    name: /visual skin presets/i,
+  });
+  await user.click(
+    within(swatchesGroup).getByRole("button", { name: /nixie lab/i }),
+  );
+
+  expect(container.querySelector(".app-root")).toHaveClass("theme-kcal-red");
+  expect(window.localStorage.getItem("phantasma-maps:color-theme")).toBe(
+    "kcal-red",
+  );
+
+  await user.click(
+    within(swatchesGroup).getByRole("button", { name: /studio industrial/i }),
+  );
+  expect(container.querySelector(".app-root")).toHaveClass("theme-light");
+  expect(window.localStorage.getItem("phantasma-maps:color-theme")).toBe(
+    "light",
+  );
+});
+
+test("renders safe Saturn swap deep link under token header only for confirmed Saturn tokens", async () => {
+  const defaultFetch = global.fetch.getMockImplementation();
+
+  global.fetch.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith("/tokens")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          items: ["SOUL", "KCAL"],
+          saturnTokens: ["SOUL", "KCAL"],
+        }),
+      };
+    }
+    return defaultFetch(input);
+  });
+
+  const firstRender = render(<App />);
+  const swapLink = await screen.findByRole("link", {
+    name: /swap soul on saturn operations/i,
+  });
+  expect(swapLink).toHaveAttribute(
+    "href",
+    "https://ops.saturnx.cc/go/swap?from=KCAL&to=SOUL",
+  );
+  expect(swapLink).toHaveAttribute("target", "_blank");
+  expect(swapLink).toHaveAttribute("rel", "noopener noreferrer");
+  firstRender.unmount();
+
+  global.fetch.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith("/tokens")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          items: ["SOUL", "KCAL"],
+          saturnTokens: ["KCAL"],
+        }),
+      };
+    }
+    return defaultFetch(input);
+  });
+
+  render(<App />);
+  await waitFor(() => {
+    expect(screen.getByText(/Showing 2 tracked tokens/i)).toBeInTheDocument();
+  });
+  expect(
+    screen.queryByRole("link", { name: /swap soul on saturn operations/i }),
+  ).not.toBeInTheDocument();
 });

@@ -3,6 +3,7 @@ import {
   DEFAULT_EXPLORER_TOKEN_API_URL,
   DEFAULT_TRACKED_TOKEN_PRICE_API_BASE_URL,
 } from "../api/tokenPrices";
+import { DEFAULT_SATURN_SWAP_BASE_URL } from "../lib/saturnLinks";
 
 export const STATS_PANEL_STORAGE_KEY = "phantasma-maps:stats-panel-collapsed";
 export const USER_SKILL_LEVEL_KEY = "phantasma-maps:skill-level";
@@ -14,6 +15,15 @@ export const DENSITY_MODE_STORAGE_KEY = "phantasma-maps:density-mode";
 export const ONBOARDING_DISMISSED_STORAGE_KEY = "phantasma-maps:onboarding-dismissed";
 export const FOCUS_MODE_STORAGE_KEY = "phantasma-maps:focus-mode";
 export const SAVED_VIEWS_STORAGE_KEY = "phantasma-maps:saved-views";
+export const WATCHLIST_STORAGE_KEY = "phantasma-maps:watchlist";
+export const WALLET_ALIASES_STORAGE_KEY = "phantasma-maps:wallet-aliases";
+export const RECENT_SEARCHES_STORAGE_KEY = "phantasma-maps:recent-searches";
+export const INVESTIGATIONS_PROGRESS_STORAGE_KEY =
+  "phantasma-maps:investigations";
+export const LAST_VISIT_SNAPSHOT_STORAGE_KEY =
+  "phantasma-maps:last-visit-snapshots";
+export const FEATURE_TIPS_SEEN_STORAGE_KEY =
+  "phantasma-maps:feature-tips-seen";
 export const TOKEN_SNAPSHOTS_STORAGE_KEY = "phantasma-maps:token-snapshots";
 export const TOKEN_SNAPSHOT_HISTORY_STORAGE_KEY =
   "phantasma-maps:token-snapshot-history";
@@ -60,6 +70,9 @@ export const PHANTASMA_EXPLORER_BASE =
 export const PHANTASMA_TX_EXPLORER_BASE =
   parseEnvString(import.meta.env.REACT_APP_PHANTASMA_TX_EXPLORER_BASE) ||
   "https://explorer.phantasma.info/tx/";
+export const SATURN_SWAP_BASE_URL =
+  parseEnvString(import.meta.env.REACT_APP_SATURN_SWAP_BASE_URL) ||
+  DEFAULT_SATURN_SWAP_BASE_URL;
 export const SOUL_PRICE_API_URL =
   parseEnvString(import.meta.env.REACT_APP_SOUL_PRICE_API_URL) ||
   DEFAULT_COINGECKO_SOUL_PRICE_URL;
@@ -129,18 +142,18 @@ const MAP_LOADING_LARGE_GRAPH_LINK_THRESHOLD = 1400;
 export const TRACE_TOOL_UI_STORAGE_KEY = "phantasma-maps:trace-tool-ui";
 export const TRACE_LEGEND_UI_STORAGE_KEY = "phantasma-maps:trace-legend-ui";
 export const TRACE_PATH_COLOR_PALETTE = [
-  "#ff6b6b",
-  "#4ecdc4",
-  "#ffe66d",
-  "#5f8dff",
-  "#ff9f43",
-  "#a29bfe",
-  "#2ed573",
-  "#f368e0",
-  "#00d2d3",
-  "#ff7f50",
-  "#7bed9f",
-  "#70a1ff",
+  "#22d3ee",
+  "#f4b441",
+  "#7c6cf6",
+  "#ff5c8a",
+  "#38bdf8",
+  "#f59e0b",
+  "#a78bfa",
+  "#fb7185",
+  "#2dd4bf",
+  "#60a5fa",
+  "#e879f9",
+  "#fbbf24",
 ];
 export const TRACE_PATH_HIGHLIGHT_LIMIT = 120;
 export const TRACE_PATH_RENDER_LIMIT = 18;

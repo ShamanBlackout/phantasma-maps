@@ -1,3 +1,5 @@
+import { normalizeSystemLabel } from "../lib/walletLabels";
+
 export function shortenAddress(address) {
   if (typeof address !== "string" || address.length <= 10)
     return address || "Unknown";
@@ -73,13 +75,21 @@ export function buildGraphDataFromApi(graphPayload, decimals = 0) {
 
     if (!from || !to) continue;
 
+    const edgeTxCount = Math.max(
+      1,
+      Math.floor(
+        Number(edge?.transactionCount ?? edge?.metadata?.transactionCount) || 1,
+      ),
+    );
+
     nodeStats.set(from, {
-      sentTransactions: (nodeStats.get(from)?.sentTransactions || 0) + 1,
+      sentTransactions: (nodeStats.get(from)?.sentTransactions || 0) + edgeTxCount,
       receivedTransactions: nodeStats.get(from)?.receivedTransactions || 0,
     });
     nodeStats.set(to, {
       sentTransactions: nodeStats.get(to)?.sentTransactions || 0,
-      receivedTransactions: (nodeStats.get(to)?.receivedTransactions || 0) + 1,
+      receivedTransactions:
+        (nodeStats.get(to)?.receivedTransactions || 0) + edgeTxCount,
     });
   }
 
@@ -102,8 +112,16 @@ export function buildGraphDataFromApi(graphPayload, decimals = 0) {
         divisor,
       );
       const pct = (value / shareBase) * 100;
-      const label = String(node?.label || "").trim() || shortenAddress(id);
+      const systemLabel = normalizeSystemLabel(node?.label, id);
+      const label = systemLabel || shortenAddress(id);
       const type = inferHolderType(label, pct);
+      const parsedConfidence = Number(node?.labelConfidence);
+      const labelConfidence =
+        node?.labelConfidence !== null &&
+        node?.labelConfidence !== undefined &&
+        Number.isFinite(parsedConfidence)
+          ? parsedConfidence
+          : null;
       const stats = nodeStats.get(id) || {
         sentTransactions: 0,
         receivedTransactions: 0,
@@ -112,6 +130,10 @@ export function buildGraphDataFromApi(graphPayload, decimals = 0) {
       return {
         id,
         label,
+        systemLabel,
+        labelType: String(node?.labelType || "").trim() || null,
+        labelSource: String(node?.labelSource || "").trim() || null,
+        labelConfidence,
         shortAddr: shortenAddress(id),
         value,
         pct: pct.toFixed(2),
@@ -139,22 +161,28 @@ export function buildGraphDataFromApi(graphPayload, decimals = 0) {
       edge?.amount,
       divisor,
     );
+    const edgeTxCount = Math.max(
+      1,
+      Math.floor(
+        Number(edge?.transactionCount ?? edge?.metadata?.transactionCount) || 1,
+      ),
+    );
 
     if (!prev) {
       edgeMap.set(key, {
         source,
         target,
         transactionVolume: amount,
-        sentTransactions: 1,
-        receivedTransactions: 1,
+        sentTransactions: edgeTxCount,
+        receivedTransactions: edgeTxCount,
         transactionHash: String(edge?.txHash || ""),
       });
       continue;
     }
 
     prev.transactionVolume += amount;
-    prev.sentTransactions += 1;
-    prev.receivedTransactions += 1;
+    prev.sentTransactions += edgeTxCount;
+    prev.receivedTransactions += edgeTxCount;
   }
 
   return {
@@ -298,6 +326,10 @@ export function buildTracePathGraph(pathItems, knownNodesById) {
       nodeMap.set(nodeId, {
         id: nodeId,
         label: shortenAddress(nodeId),
+        systemLabel: "",
+        labelType: null,
+        labelSource: null,
+        labelConfidence: null,
         shortAddr: shortenAddress(nodeId),
         value: fallbackNodeValue,
         visualValue: fallbackNodeValue,

@@ -5,6 +5,7 @@ import {
   buildTracePathGraph,
 } from "./graphData";
 import { buildTopHoldersConnectionsGraph } from "./graphBuilders";
+import { fmtTokenAmount, fmtUsdAmount, formatCompactNumber, formatCompactPercent } from "../lib/format";
 
 test("holder enrichment counts normalized bidirectional connections once", () => {
   const graph = buildTopHoldersConnectionsGraph({
@@ -214,4 +215,89 @@ test("recalculates holder shares when current supply is available", () => {
     type: "major",
   });
   expect(applyCurrentSupplyToNodes(nodes, 0)).toBe(nodes);
+});
+
+test("preserves behavioral label metadata across graph mappers and builders", () => {
+  const graph = buildGraphDataFromApi({
+    totalSupply: "1000",
+    nodes: [
+      {
+        address: "P2K8mNxHvT3qAaBpFsuWcY9JeGKd4kQ7Rmj6CiDyEF",
+        balanceNormalized: "500",
+        label: "Whale Accumulator",
+        labelType: "whale_accumulator",
+        labelSource: "heuristic_rubric_v2",
+        labelConfidence: 0.91,
+      },
+    ],
+    edges: [],
+  });
+
+  expect(graph.nodes[0]).toMatchObject({
+    systemLabel: "Whale Accumulator",
+    label: "Whale Accumulator",
+    labelType: "whale_accumulator",
+    labelSource: "heuristic_rubric_v2",
+    labelConfidence: 0.91,
+  });
+
+  const connGraph = buildTopHoldersConnectionsGraph({
+    topHolders: [
+      {
+        address: "P2K8mNxHvT3qAaBpFsuWcY9JeGKd4kQ7Rmj6CiDyEF",
+        netBalance: "500",
+      },
+    ],
+    connectionsByAddress: [],
+    fallbackGraph: graph,
+    currentSupply: 1000,
+    decimals: 0,
+  });
+
+  expect(connGraph.nodes[0]).toMatchObject({
+    systemLabel: "Whale Accumulator",
+    labelType: "whale_accumulator",
+    labelSource: "heuristic_rubric_v2",
+    labelConfidence: 0.91,
+  });
+});
+
+test("preserves aggregated transaction counts and formats huge supplies compactly", () => {
+  const graph = buildGraphDataFromApi({
+    totalSupply: "1000",
+    nodes: [
+      { address: "PA", balanceNormalized: "600" },
+      { address: "PB", balanceNormalized: "400" },
+    ],
+    edges: [
+      {
+        fromAddress: "PA",
+        toAddress: "PB",
+        amountNormalized: "250",
+        metadata: { aggregated: true, transactionCount: 42 },
+      },
+    ],
+  });
+
+  expect(graph.links[0]).toMatchObject({
+    transactionVolume: 250,
+    sentTransactions: 42,
+    receivedTransactions: 42,
+  });
+  expect(graph.nodes[0].sentTransactions).toBe(42);
+  expect(graph.nodes[1].receivedTransactions).toBe(42);
+
+  expect(formatCompactNumber(1_500_000_000)).toBe("1.50B");
+  expect(formatCompactNumber(2_500_000_000_000)).toBe("2.50T");
+  expect(formatCompactNumber(3_250_000_000_000_000)).toBe("3.25Q");
+  expect(fmtTokenAmount(4.2e26)).toBe("4.20e26");
+  expect(fmtUsdAmount(4.2e26)).toBe("$4.20e26");
+
+  expect(formatCompactPercent(null)).toBe("N/A");
+  expect(formatCompactPercent(undefined)).toBe("N/A");
+  expect(formatCompactPercent(0.004)).toBe("<0.01%");
+  expect(formatCompactPercent(-0.004)).toBe("-<0.01%");
+  expect(formatCompactPercent(-3.118)).toBe("-3.12%");
+  expect(formatCompactPercent(1250.4)).toBe("+1,250%");
+  expect(formatCompactPercent(314280.02)).toBe("+314.28K%");
 });

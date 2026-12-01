@@ -1,6 +1,7 @@
 export default function ExportPresetsPopout({
   exportFilteredTransactionsPreset,
   exportPresetsPopoutRef,
+  exportSnapshotCardPreset,
   exportTopHoldersPreset,
   exportVisibleGraphPreset,
   setIsExportPresetsOpen,
@@ -24,6 +25,9 @@ export default function ExportPresetsPopout({
         </button>
       </div>
       <div className="app-shell-export-actions">
+        <button type="button" onClick={exportSnapshotCardPreset}>
+          Share Snapshot Card (PNG)
+        </button>
         <button type="button" onClick={exportVisibleGraphPreset}>
           Visible Graph JSON
         </button>

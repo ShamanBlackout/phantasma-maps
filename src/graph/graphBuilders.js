@@ -1,6 +1,7 @@
 import { inferHolderType, normalizeAmount, shortenAddress } from "./graphData";
 import { MOCK_TOKEN_DATA_BY_SYMBOL } from "../data/mockData";
 import { normalizePositiveInteger } from "../lib/format";
+import { normalizeSystemLabel } from "../lib/walletLabels";
 
 export function getLinkEndpointId(endpoint) {
   if (endpoint && typeof endpoint === "object") {
@@ -183,11 +184,21 @@ export function buildTopHoldersConnectionsGraph({
       const fallbackNode = fallbackNodeById.get(nodeId);
       const pct = totalSupply > 0 ? (value / totalSupply) * 100 : 0;
       const stats = ensureStats(nodeId);
+      const systemLabel = normalizeSystemLabel(
+        fallbackNode?.systemLabel ?? fallbackNode?.label,
+        nodeId,
+      );
 
       return {
         id: nodeId,
-        label:
-          String(fallbackNode?.label || "").trim() || shortenAddress(nodeId),
+        label: systemLabel || shortenAddress(nodeId),
+        systemLabel,
+        labelType: fallbackNode?.labelType || null,
+        labelSource: fallbackNode?.labelSource || null,
+        labelConfidence:
+          fallbackNode?.labelConfidence !== undefined
+            ? fallbackNode.labelConfidence
+            : null,
         shortAddr: shortenAddress(nodeId),
         value,
         pct: pct.toFixed(2),

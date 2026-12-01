@@ -26,20 +26,57 @@ export function parseTimestampMs(rawTimestamp) {
   return Number.isFinite(ms) ? ms : Date.now();
 }
 
+export function formatCompactNumber(n) {
+  if (!Number.isFinite(n)) return "0";
+  const sign = n < 0 ? "-" : "";
+  const abs = Math.abs(n);
+  if (abs >= 1e18) return `${sign}${abs.toExponential(2).replace("e+", "e")}`;
+  if (abs >= 1e15) return `${sign}${(abs / 1e15).toFixed(2)}Q`;
+  if (abs >= 1e12) return `${sign}${(abs / 1e12).toFixed(2)}T`;
+  if (abs >= 1e9) return `${sign}${(abs / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(2)}M`;
+  if (abs >= 1e3) return `${sign}${(abs / 1e3).toFixed(2)}K`;
+  return `${sign}${abs.toFixed(2)}`;
+}
+
 export function fmtTokenAmount(n) {
   if (!Number.isFinite(n)) return "0";
   if (n !== 0 && Math.abs(n) < 0.01) return n.toExponential(2);
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(2)}K`;
-  return n.toFixed(2);
+  return formatCompactNumber(n);
+}
+
+export function formatCompactPercent(value) {
+  if (value === null || value === undefined || value === "") {
+    return "N/A";
+  }
+
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) {
+    return "N/A";
+  }
+
+  const absValue = Math.abs(numeric);
+  if (absValue > 0 && absValue < 0.01) {
+    return numeric < 0 ? "-<0.01%" : "<0.01%";
+  }
+
+  const prefix = numeric > 0 ? "+" : "";
+  if (absValue >= 10_000) {
+    return `${prefix}${formatCompactNumber(absValue)}%`;
+  }
+  if (absValue >= 1_000) {
+    return `${prefix}${Math.round(numeric).toLocaleString()}%`;
+  }
+
+  return `${prefix}${numeric.toFixed(2)}%`;
 }
 
 export function fmtUsdAmount(n) {
   if (!Number.isFinite(n)) return "$0.00";
-  if (n !== 0 && Math.abs(n) < 0.01) return `$${n.toExponential(2)}`;
-  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `$${(n / 1_000).toFixed(2)}K`;
-  return `$${n.toFixed(2)}`;
+  const sign = n < 0 ? "-" : "";
+  const abs = Math.abs(n);
+  if (abs !== 0 && abs < 0.01) return `${sign}$${abs.toExponential(2)}`;
+  return `${sign}$${formatCompactNumber(abs)}`;
 }
 
 export function fmtSharePct(value, currentSupply, fallbackPct = 0) {

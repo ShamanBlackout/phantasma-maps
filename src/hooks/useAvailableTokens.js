@@ -10,6 +10,8 @@ import { buildApiErrorRecord, formatApiErrorMeta } from "../api/apiErrors";
 export default function useAvailableTokens({
   selectedTokenSymbol,
   setApiTokenSymbols,
+  setAvailableTokenIconSymbols,
+  setAvailableSaturnTokenSymbols,
   setLastApiError,
   setSelectedTokenSymbol,
   setTokenSelectorStatus,
@@ -40,11 +42,39 @@ export default function useAvailableTokens({
             : `API token list request failed (${result.status})${formatApiErrorMeta(result)}`,
         );
         setApiTokenSymbols([]);
+        setAvailableTokenIconSymbols?.([]);
+        setAvailableSaturnTokenSymbols?.([]);
         return;
       }
 
       const apiItems = Array.isArray(result.payload?.items)
         ? result.payload.items
+        : [];
+      const iconItems = Array.isArray(result.payload?.iconTokens)
+        ? [
+            ...new Set(
+              result.payload.iconTokens
+                .map((token) =>
+                  String(token || "")
+                    .trim()
+                    .toUpperCase(),
+                )
+                .filter(Boolean),
+            ),
+          ]
+        : [];
+      const saturnItems = Array.isArray(result.payload?.saturnTokens)
+        ? [
+            ...new Set(
+              result.payload.saturnTokens
+                .map((token) =>
+                  String(token || "")
+                    .trim()
+                    .toUpperCase(),
+                )
+                .filter(Boolean),
+            ),
+          ]
         : [];
       const nextTokens = [
         ...new Set(
@@ -60,11 +90,15 @@ export default function useAvailableTokens({
 
       if (!nextTokens.length) {
         setApiTokenSymbols([]);
+        setAvailableTokenIconSymbols?.([]);
+        setAvailableSaturnTokenSymbols?.([]);
         setTokenSelectorStatus("No API tokens available");
         return;
       }
 
       setApiTokenSymbols(nextTokens);
+      setAvailableTokenIconSymbols?.(iconItems);
+      setAvailableSaturnTokenSymbols?.(saturnItems);
 
       if (!nextTokens.includes(selectedTokenSymbol)) {
         setSelectedTokenSymbol(nextTokens[0]);
@@ -79,6 +113,8 @@ export default function useAvailableTokens({
         buildApiErrorRecord(error, "token-list", "API token list unavailable"),
       );
       setApiTokenSymbols([]);
+      setAvailableTokenIconSymbols?.([]);
+      setAvailableSaturnTokenSymbols?.([]);
       setTokenSelectorStatus("API token list unavailable");
     });
 
@@ -88,6 +124,8 @@ export default function useAvailableTokens({
   }, [
     selectedTokenSymbol,
     setApiTokenSymbols,
+    setAvailableTokenIconSymbols,
+    setAvailableSaturnTokenSymbols,
     setLastApiError,
     setSelectedTokenSymbol,
     setTokenSelectorStatus,

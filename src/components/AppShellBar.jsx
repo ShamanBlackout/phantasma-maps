@@ -1,7 +1,12 @@
+import TokenIcon from "./TokenIcon";
+
 export default function AppShellBar({
   activeLegendLabel,
+  activeTokenIconUrl,
   activeTutorialTarget,
   activeViewLabel,
+  availableTokenSymbols = [],
+  tokenIconSet = null,
   canEnhanceTopLevelGraph,
   commandButtonRef,
   commandPaletteButtonLabel,
@@ -12,6 +17,8 @@ export default function AppShellBar({
   isGraphEnrichmentLoading,
   isMobileViewport,
   isTraceToolOpen,
+  onOpenTokenPicker,
+  onSelectTokenSymbol,
   renderedGraphLinks,
   renderedGraphNodes,
   savedViewsButtonRef,
@@ -30,15 +37,58 @@ export default function AppShellBar({
   shellStatusLabel,
   traceToggleButtonRef,
 }) {
+  const quickTokens = (Array.isArray(availableTokenSymbols)
+    ? availableTokenSymbols
+    : []
+  )
+    .filter((token) => token && token !== selectedTokenSymbol)
+    .slice(0, 3);
+
   return (
     <div className="app-shell-bar" aria-live="polite">
       <div className="app-shell-bar-primary">
-        <span
-          className="app-shell-pill"
-          title="Currently selected token symbol"
+        <button
+          type="button"
+          className="app-shell-pill app-shell-token-trigger"
+          onClick={() => onOpenTokenPicker?.()}
+          aria-label={`Switch tracked token (${selectedTokenSymbol})`}
+          title="Switch tracked token"
         >
-          {selectedTokenSymbol}
-        </span>
+          <TokenIcon
+            symbol={selectedTokenSymbol}
+            iconUrl={activeTokenIconUrl}
+            hasOnChainIcon={Boolean(tokenIconSet?.has(selectedTokenSymbol))}
+            size={18}
+          />
+          <span>{selectedTokenSymbol}</span>
+          <span className="app-shell-token-caret" aria-hidden="true">
+            ▾
+          </span>
+        </button>
+        {quickTokens.length ? (
+          <div
+            className="app-shell-quick-tokens"
+            role="group"
+            aria-label="Quick switch tokens"
+          >
+            {quickTokens.map((token) => (
+              <button
+                key={token}
+                type="button"
+                className="app-shell-quick-token-chip"
+                onClick={() => onSelectTokenSymbol?.(token)}
+                title={`Switch to ${token}`}
+              >
+                <TokenIcon
+                  symbol={token}
+                  hasOnChainIcon={Boolean(tokenIconSet?.has(token))}
+                  size={15}
+                />
+                <span>{token}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
         <span className="app-shell-kicker" title="Current graph perspective">
           {activeViewLabel}
         </span>
@@ -120,10 +170,21 @@ export default function AppShellBar({
         >
           {isTraceToolOpen ? "Hide Trace" : "Trace Path"}
         </button>
+        <button
+          type="button"
+          ref={compareButtonRef}
+          className={`app-shell-action-btn ${activeTutorialTarget === "compare" ? "tutorial-highlight" : ""}`}
+          onClick={() => setIsCompareModeOpen((open) => !open)}
+          aria-label="Open compare mode"
+          title="Compare this token snapshot with another token"
+        >
+          Compare
+        </button>
+        <span className="app-shell-action-divider" aria-hidden="true" />
         {canEnhanceTopLevelGraph ? (
           <button
             type="button"
-            className={`app-shell-action-btn app-shell-action-btn-secondary ${isGraphEnrichmentEnabled ? "is-active" : ""}`}
+            className={`app-shell-action-btn app-shell-action-btn-secondary app-shell-action-btn-utility ${isGraphEnrichmentEnabled ? "is-active" : ""}`}
             onClick={() => {
               if (isGraphEnrichmentEnabled || isGraphEnrichmentLoading) {
                 return;
@@ -155,18 +216,8 @@ export default function AppShellBar({
         ) : null}
         <button
           type="button"
-          ref={compareButtonRef}
-          className={`app-shell-action-btn ${activeTutorialTarget === "compare" ? "tutorial-highlight" : ""}`}
-          onClick={() => setIsCompareModeOpen((open) => !open)}
-          aria-label="Open compare mode"
-          title="Compare this token snapshot with another token"
-        >
-          Compare
-        </button>
-        <button
-          type="button"
           ref={exportPresetsButtonRef}
-          className="app-shell-action-btn"
+          className="app-shell-action-btn app-shell-action-btn-utility"
           onClick={() => setIsExportPresetsOpen((open) => !open)}
           aria-label="Open export presets"
           title="Export common reporting presets"
@@ -176,7 +227,7 @@ export default function AppShellBar({
         <button
           type="button"
           ref={diagnosticsButtonRef}
-          className={`app-shell-action-btn ${activeTutorialTarget === "diagnostics" ? "tutorial-highlight" : ""}`}
+          className={`app-shell-action-btn app-shell-action-btn-utility ${activeTutorialTarget === "diagnostics" ? "tutorial-highlight" : ""}`}
           onClick={() => setIsDiagnosticsOpen((open) => !open)}
           aria-label="Open diagnostics panel"
           title="Show source and sync diagnostics details"
