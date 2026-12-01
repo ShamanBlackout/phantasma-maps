@@ -4,6 +4,7 @@ import App from "./App";
 import { createGraphEndpoint } from "./api/mapsApi";
 import { fetchJsonWithTimeout } from "./api/http";
 import { TOKEN_METADATA_POLL_INTERVAL_MS } from "./config/appConfig";
+import { buildTraceResultStatus } from "./hooks/useTraceDbPaths";
 
 function createLargeGraphPayload(nodeCount = 305, edgeCount = 1300) {
   const nodes = Array.from({ length: nodeCount }, (_, index) => ({
@@ -913,11 +914,12 @@ test("top movers omit invalid pseudo-addresses from wallet actions", async () =>
 
 test("does not show a mock market quote while the live quote is loading", async () => {
   const defaultFetch = global.fetch;
-  let resolveQuote;
+  // Collect every quote request: a retry from a previous test's unmounted App can also land here.
+  const pendingQuoteResolvers = [];
   global.fetch = vi.fn((input, ...args) => {
     if (String(input).includes("/prices/")) {
       return new Promise((resolve) => {
-        resolveQuote = resolve;
+        pendingQuoteResolvers.push(resolve);
       });
     }
 
@@ -925,7 +927,7 @@ test("does not show a mock market quote while the live quote is loading", async 
   });
   const { container } = render(<App />);
 
-  await waitFor(() => expect(resolveQuote).toBeTypeOf("function"));
+  await waitFor(() => expect(pendingQuoteResolvers.length).toBeGreaterThan(0));
   const marketPrice = container.querySelector(
     ".header-status-chip-market .header-status-chip-value",
   );
@@ -933,19 +935,19 @@ test("does not show a mock market quote while the live quote is loading", async 
   expect(marketPrice).not.toHaveTextContent("0.423");
 
   await act(async () => {
-    resolveQuote({
-      ok: true,
-      status: 200,
-      headers: { get: () => null },
-      json: async () => ({
-        data: { priceUsd: 0.5, priceChange24h: 1.25 },
+    pendingQuoteResolvers.forEach((resolveQuote) =>
+      resolveQuote({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          data: { priceUsd: 0.5, priceChange24h: 1.25 },
+        }),
       }),
-    });
+    );
   });
 
-  await waitFor(() => expect(marketPrice).toHaveTextContent("$0.5000"), {
-    timeout: 5000,
-  });
+  await waitFor(() => expect(marketPrice).toHaveTextContent("$0.5000"));
 });
 
 test("filtered transactions preset downloads a CSV", async () => {
@@ -1225,6 +1227,134 @@ test("trace path search filters wallets by address", async () => {
   expect(
     within(sourceSelect).queryByRole("option", { name: /Whale/i }),
   ).not.toBeInTheDocument();
+});
+
+test("trace path search requests directed paths and lists each hop's transfers", async () => {
+  const fromAddress = "P2K8mNxHvT3qAaBpFsuWcY9JeGKd4kQ7Rmj6CiDyEF";
+  const toAddress = "P2Kd4TsHvN8wMqBbCpRsuY3K7Je5FXZ9kQ6Lmj4WXyz";
+  const midAddress = "P2KMidWa11etXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX";
+  const txHash = "1234567890ABCDEF1234567890ABCDEF";
+  const defaultFetch = global.fetch.getMockImplementation();
+  global.fetch.mockImplementation(async (input) => {
+    if (!String(input).includes("/trace/paths")) {
+      return defaultFetch(input);
+    }
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({
+        fromAddress,
+        toAddress,
+        maxHops: 8,
+        limit: 100,
+        totalPaths: 1,
+        truncated: false,
+        items: [
+          {
+            nodePath: [fromAddress, midAddress, toAddress],
+            hopCount: 2,
+            totalVolume: 30,
+            bottleneckVolume: 10,
+            hops: [
+              {
+                fromAddress,
+                toAddress: midAddress,
+                totalVolume: 20,
+                transactionCount: 2,
+                transactionCountCapped: false,
+                transactions: [
+                  {
+                    txHash,
+                    eventIndex: 0,
+                    amount: 12,
+                    timestamp: "2026-04-08T12:00:00.000Z",
+                    blockHeight: 90,
+                  },
+                ],
+              },
+              {
+                fromAddress: midAddress,
+                toAddress,
+                totalVolume: 10,
+                transactionCount: 50000,
+                transactionCountCapped: true,
+                transactions: [],
+              },
+            ],
+          },
+        ],
+      }),
+    };
+  });
+  const user = userEvent.setup();
+
+  render(<App />);
+
+  await waitFor(() => {
+    expect(screen.getByText(/Showing 2 tracked tokens/i)).toBeInTheDocument();
+  });
+
+  await user.click(screen.getByRole("button", { name: /trace path/i }));
+  expect(
+    screen.queryByRole("combobox", { name: /stop mode/i }),
+  ).not.toBeInTheDocument();
+  await user.selectOptions(
+    screen.getByLabelText(/select source wallet/i),
+    fromAddress,
+  );
+  await user.selectOptions(
+    screen.getByLabelText(/select destination wallet/i),
+    toAddress,
+  );
+
+  const hopList = await screen.findByRole("list", { name: /path 1 hops/i });
+  const traceUrls = global.fetch.mock.calls
+    .map(([input]) => String(input))
+    .filter((url) => url.includes("/trace/paths"));
+  expect(traceUrls).toHaveLength(1);
+  const traceParams = new URL(traceUrls[0]).searchParams;
+  expect(traceParams.get("from")).toBe(fromAddress);
+  expect(traceParams.get("to")).toBe(toAddress);
+  expect(traceParams.get("maxHops")).toBe("8");
+  expect(traceParams.get("limit")).toBe("100");
+  expect(traceParams.has("stopAtTerminals")).toBe(false);
+
+  const tokenSymbol = traceParams.get("token");
+  expect(
+    screen.getByText(
+      /Found 1 path\(s\) where funds moved from the source wallet to the destination wallet\. Shortest path is 2 hop\(s\)\./,
+    ),
+  ).toBeInTheDocument();
+  expect(
+    within(hopList).getByText(`20.00 ${tokenSymbol} sent · 2 transfers`),
+  ).toBeInTheDocument();
+  expect(
+    within(hopList).getByText(`≥10.00 ${tokenSymbol} sent · 50,000+ transfers`),
+  ).toBeInTheDocument();
+
+  await user.click(within(hopList).getByText("Latest 1 transfer"));
+  const txLink = within(hopList).getByRole("link", { name: /12345678…ABCDEF/ });
+  expect(txLink.getAttribute("href")).toMatch(new RegExp(`${txHash}$`));
+  expect(txLink).toHaveAttribute("target", "_blank");
+  expect(window.location.search).not.toContain("tstop");
+});
+
+test("trace status reports truncated and missing directed paths", () => {
+  expect(
+    buildTraceResultStatus({
+      items: [{ hopCount: 3 }, { hopCount: 2 }],
+      totalPaths: 500,
+      truncated: true,
+    }),
+  ).toBe(
+    "Found 500+ path(s) where funds moved from the source wallet to the destination wallet. Shortest path is 2 hop(s). Showing the top 2, ranked by fewest hops, then largest bottleneck volume.",
+  );
+  expect(
+    buildTraceResultStatus({ items: [], totalPaths: 0, truncated: false }),
+  ).toBe(
+    "No transfer path goes from the source wallet to the destination wallet within 8 hops.",
+  );
 });
 
 test("compare against loads a snapshot for another token", async () => {

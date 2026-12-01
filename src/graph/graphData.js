@@ -317,10 +317,18 @@ export function buildTracePathGraph(pathItems, knownNodesById) {
       const target = nodePath[index + 1];
       const forwardKey = getLinkKey(source, target);
       const existingLink = linkMap.get(forwardKey);
+      const hop = Array.isArray(item?.hops) ? item.hops[index] : null;
+      const hasHopVolume =
+        hop?.fromAddress === source &&
+        hop?.toAddress === target &&
+        Number.isFinite(Number(hop?.totalVolume));
+      const hopVolume = hasHopVolume ? Number(hop.totalVolume) : 0;
 
       if (existingLink) {
-        existingLink.transactionVolume =
-          Number(existingLink.transactionVolume || 0) + averageLinkVolume;
+        // A shared hop is the same set of transfers, so its real volume is not summed.
+        existingLink.transactionVolume = hasHopVolume
+          ? Math.max(Number(existingLink.transactionVolume || 0), hopVolume)
+          : Number(existingLink.transactionVolume || 0) + averageLinkVolume;
         existingLink.tracePathIndex = Math.min(
           Number(existingLink.tracePathIndex) || index,
           index,
@@ -334,7 +342,10 @@ export function buildTracePathGraph(pathItems, knownNodesById) {
       linkMap.set(forwardKey, {
         source,
         target,
-        transactionVolume: averageLinkVolume,
+        transactionVolume: hasHopVolume ? hopVolume : averageLinkVolume,
+        ...(hasHopVolume
+          ? { transactionCount: Number(hop.transactionCount) || 0 }
+          : {}),
         tracePathIndex: index,
         tracePathLanes: [pathLaneIndex],
       });

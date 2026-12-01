@@ -5,6 +5,28 @@ import {
   MAPS_API_REQUEST_TIMEOUT_MS,
 } from "../config/appConfig";
 
+const TRACE_MAX_HOPS = 8;
+const TRACE_RESULT_LIMIT = 100;
+
+export function buildTraceResultStatus({ items, totalPaths, truncated }) {
+  if (!items.length) {
+    return truncated
+      ? `The search stopped before finding a transfer path from the source wallet to the destination wallet within ${TRACE_MAX_HOPS} hops. The wallets may only be linked through very busy wallets.`
+      : `No transfer path goes from the source wallet to the destination wallet within ${TRACE_MAX_HOPS} hops.`;
+  }
+
+  const shortestHops = Math.min(
+    ...items.map((item) => Number(item?.hopCount) || 0),
+  );
+  const found = Math.max(Number(totalPaths) || 0, items.length);
+  const foundLabel = `${found.toLocaleString()}${truncated ? "+" : ""}`;
+  const shownLabel =
+    found > items.length || truncated
+      ? ` Showing the top ${items.length.toLocaleString()}, ranked by fewest hops, then largest bottleneck volume.`
+      : "";
+  return `Found ${foundLabel} path(s) where funds moved from the source wallet to the destination wallet. Shortest path is ${shortestHops} hop(s).${shownLabel}`;
+}
+
 export default function useTraceDbPaths({
   isTraceToolOpen,
   selectedTokenSymbol,
@@ -14,7 +36,6 @@ export default function useTraceDbPaths({
   setTraceStatusMessage,
   traceFromAddress,
   traceSearchNonce,
-  traceStopMode,
   traceToAddress,
 }) {
   useEffect(() => {
@@ -31,6 +52,11 @@ export default function useTraceDbPaths({
       setTraceDbPaths([]);
       setIsTraceDbPathsLoading(false);
       setSelectedTraceDbPathKey("");
+      setTraceStatusMessage(
+        traceFromAddress && traceFromAddress === traceToAddress
+          ? "Enter two different wallet addresses to trace."
+          : "",
+      );
       return;
     }
 
@@ -46,9 +72,8 @@ export default function useTraceDbPaths({
           traceFromAddress,
           traceToAddress,
           {
-            maxHops: 8,
-            limit: 500,
-            stopAtTerminals: traceStopMode === "terminal",
+            maxHops: TRACE_MAX_HOPS,
+            limit: TRACE_RESULT_LIMIT,
           },
         );
 
@@ -65,23 +90,13 @@ export default function useTraceDbPaths({
             ? current
             : "";
         });
-
-        if (items.length) {
-          const shortestHops = Math.min(
-            ...items.map((item) => Number(item?.hopCount) || 0),
-          );
-          setTraceStatusMessage(
-            traceStopMode === "terminal"
-              ? `Database found ${items.length.toLocaleString()} path(s). Shortest path is ${shortestHops} hop(s). Paths end at the destination or at hub/high inbound/high outbound wallets.`
-              : `Database found ${items.length.toLocaleString()} path(s). Shortest path is ${shortestHops} hop(s). Terminal hubs/high inbound/high outbound can be traversed in this mode.`,
-          );
-        } else {
-          setTraceStatusMessage(
-            traceStopMode === "terminal"
-              ? "Database search found no paths under destination-or-terminal stop rules."
-              : "Database search found no paths under pass-through mode.",
-          );
-        }
+        setTraceStatusMessage(
+          buildTraceResultStatus({
+            items,
+            totalPaths: result?.totalPaths,
+            truncated: result?.truncated === true,
+          }),
+        );
       } catch (error) {
         if (!isMounted) return;
         setTraceDbPaths([]);
@@ -105,7 +120,6 @@ export default function useTraceDbPaths({
     isTraceToolOpen,
     selectedTokenSymbol,
     traceSearchNonce,
-    traceStopMode,
     traceFromAddress,
     traceToAddress,
     setIsTraceDbPathsLoading,

@@ -168,6 +168,44 @@ test("constructs trace graph nodes and directed links from path results", () => 
   expect(buildTracePathGraph([], new Map())).toBeNull();
 });
 
+test("trace graph links use each hop's directed volume without double-counting shared hops", () => {
+  const hop = (fromAddress, toAddress, totalVolume, transactionCount) => ({
+    fromAddress,
+    toAddress,
+    totalVolume,
+    transactionCount,
+  });
+  const graph = buildTracePathGraph(
+    [
+      {
+        nodePath: ["PA", "PB", "PD"],
+        hopCount: 2,
+        totalVolume: 107,
+        hops: [hop("PA", "PB", 100, 4), hop("PB", "PD", 7, 1)],
+      },
+      {
+        nodePath: ["PA", "PB", "PC", "PD"],
+        hopCount: 3,
+        totalVolume: 111,
+        hops: [hop("PA", "PB", 100, 4), hop("PB", "PC", 6, 2), hop("PC", "PD", 5, 1)],
+      },
+    ],
+    new Map(),
+  );
+
+  expect(graph.links.map(({ source, target, transactionVolume, transactionCount }) => [
+    source,
+    target,
+    transactionVolume,
+    transactionCount,
+  ])).toEqual([
+    ["PA", "PB", 100, 4],
+    ["PB", "PD", 7, 1],
+    ["PB", "PC", 6, 2],
+    ["PC", "PD", 5, 1],
+  ]);
+});
+
 test("recalculates holder shares when current supply is available", () => {
   const nodes = [{ id: "PA", value: 5, pct: "50.00", type: "dominant" }];
 
