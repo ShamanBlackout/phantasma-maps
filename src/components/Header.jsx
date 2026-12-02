@@ -35,6 +35,7 @@ export default function Header({
   onLabelDensityModeChange,
   onReplayTutorial,
   tutorialHighlightTarget,
+  isMobileViewport = false,
 }) {
   const themeOptions = [
     { value: "dark", label: SKIN_METADATA.dark.label },
@@ -44,10 +45,12 @@ export default function Header({
   ];
   const [input, setInput] = useState("");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [draftEdgeLimit, setDraftEdgeLimit] = useState(String(graphEdgeLimit));
   const [draftNodeLimit, setDraftNodeLimit] = useState(String(graphNodeLimit));
   const searchFormRef = useRef(null);
+  const searchInputRef = useRef(null);
   const settingsRef = useRef(null);
   const settingsTriggerRef = useRef(null);
   const [settingsPopoverStyle, setSettingsPopoverStyle] = useState({});
@@ -63,6 +66,20 @@ export default function Header({
     const normalizedSearchValue = String(searchInputValue || "");
     setInput(normalizedSearchValue);
   }, [searchInputValue]);
+
+  useEffect(() => {
+    if (!isMobileViewport) {
+      setIsMobileSearchOpen(false);
+    }
+  }, [isMobileViewport]);
+
+  useEffect(() => {
+    if (!isMobileViewport || !isMobileSearchOpen) return undefined;
+    const frameId = window.requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [isMobileSearchOpen, isMobileViewport]);
 
   useEffect(() => {
     if (!isSettingsOpen) return undefined;
@@ -154,6 +171,9 @@ export default function Header({
   function handleSubmit(e) {
     e.preventDefault();
     setIsSearchFocused(false);
+    if (isMobileViewport) {
+      setIsMobileSearchOpen(false);
+    }
     onSearch(input.trim());
   }
 
@@ -164,17 +184,22 @@ export default function Header({
   }
 
   useEffect(() => {
-    if (!isSearchFocused) return undefined;
+    if (!isSearchFocused && !(isMobileViewport && isMobileSearchOpen)) {
+      return undefined;
+    }
 
     function handleOutsidePointerDown(event) {
       if (searchFormRef.current?.contains(event.target)) return;
       setIsSearchFocused(false);
+      if (isMobileViewport) {
+        setIsMobileSearchOpen(false);
+      }
     }
 
     document.addEventListener("pointerdown", handleOutsidePointerDown);
     return () =>
       document.removeEventListener("pointerdown", handleOutsidePointerDown);
-  }, [isSearchFocused]);
+  }, [isMobileSearchOpen, isMobileViewport, isSearchFocused]);
 
   const normalizedSearchInput = input.trim().toLowerCase();
   const matchingSuggestions = normalizedSearchInput
@@ -321,155 +346,13 @@ export default function Header({
         </div>
       </div>
 
-      <form
-        ref={searchFormRef}
-        className={`header-search ${tutorialHighlightTarget === "search" ? "tutorial-highlight" : ""}`}
-        onSubmit={handleSubmit}
-      >
-        <span className="header-search-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" role="presentation">
-            <path
-              d="M10.5 4.75a5.75 5.75 0 1 0 0 11.5 5.75 5.75 0 0 0 0-11.5Zm0-1.5a7.25 7.25 0 1 1 4.5 12.94l4.4 4.41-1.06 1.06-4.4-4.4a7.25 7.25 0 0 1-3.44.87 7.25 7.25 0 0 1 0-14.5Z"
-              fill="currentColor"
-            />
-          </svg>
-        </span>
-        <input
-          id="header-search-input"
-          className="header-search-input"
-          type="text"
-          placeholder="Search address or holder name…"
-          value={input}
-          onFocus={() => setIsSearchFocused(true)}
-          onChange={(e) => {
-            setInput(e.target.value);
-            setIsSearchFocused(true);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              setIsSearchFocused(false);
-            }
-          }}
-          autoComplete="off"
-        />
-        {showSearchSuggestions ? (
-          <div
-            className="header-search-suggestions"
-            role="listbox"
-            aria-label="Search suggestions"
-          >
-            {matchingSuggestions.length > 0 ? (
-              <>
-                <div className="header-search-suggestions-label">
-                  Matching Holders
-                </div>
-                {matchingSuggestions.map((node) => (
-                  <button
-                    key={node.id}
-                    type="button"
-                    className="header-search-suggestion-item"
-                    role="option"
-                    onClick={() => {
-                      setInput(node.label || node.id);
-                      setIsSearchFocused(false);
-                      if (onSelectSearchNode) {
-                        onSelectSearchNode(node);
-                      } else {
-                        onSearch(node.id);
-                      }
-                    }}
-                  >
-                    <span>{node.label || node.shortAddr}</span>
-                    <span className="header-search-suggestion-meta">
-                      {node.shortAddr}
-                    </span>
-                  </button>
-                ))}
-              </>
-            ) : (
-              <>
-                {topHolderSuggestion ? (
-                  <>
-                    <div className="header-search-suggestions-label">
-                      Quick Jump
-                    </div>
-                    <button
-                      type="button"
-                      className="header-search-suggestion-item"
-                      role="option"
-                      onClick={() => {
-                        setInput(
-                          topHolderSuggestion.label || topHolderSuggestion.id,
-                        );
-                        setIsSearchFocused(false);
-                        if (onSelectSearchNode) {
-                          onSelectSearchNode(topHolderSuggestion);
-                        } else {
-                          onSearch(topHolderSuggestion.id);
-                        }
-                      }}
-                    >
-                      <span>
-                        Inspect #1 Holder (
-                        {topHolderSuggestion.label ||
-                          topHolderSuggestion.shortAddr}
-                        )
-                      </span>
-                      <span className="header-search-suggestion-meta">
-                        {topHolderSuggestion.shortAddr}
-                      </span>
-                    </button>
-                  </>
-                ) : null}
-                {visibleRecentSearches.length > 0 ? (
-                  <>
-                    <div className="header-search-suggestions-label">
-                      Recent Searches
-                    </div>
-                    {visibleRecentSearches.map((recent) => (
-                      <button
-                        key={recent}
-                        type="button"
-                        className="header-search-suggestion-item"
-                        role="option"
-                        onClick={() => {
-                          setInput(recent);
-                          setIsSearchFocused(false);
-                          onSearch(recent);
-                        }}
-                      >
-                        <span>{recent}</span>
-                        <span className="header-search-suggestion-meta">
-                          Recent
-                        </span>
-                      </button>
-                    ))}
-                  </>
-                ) : null}
-              </>
-            )}
-          </div>
-        ) : null}
-        {input && (
-          <button
-            type="button"
-            className="header-search-clear"
-            onClick={handleClear}
-          >
-            ✕
-          </button>
-        )}
-        {!input ? (
-          <span className="header-search-shortcut" aria-hidden="true">
-            /
-          </span>
-        ) : null}
-        <button
-          type="submit"
-          className="header-search-btn"
-          aria-label="Submit search"
+      {!isMobileViewport || isMobileSearchOpen ? (
+        <form
+          ref={searchFormRef}
+          className={`header-search ${isMobileViewport && isMobileSearchOpen ? "is-mobile-search-open" : ""} ${tutorialHighlightTarget === "search" ? "tutorial-highlight" : ""}`}
+          onSubmit={handleSubmit}
         >
-          <span className="header-search-btn-icon" aria-hidden="true">
+          <span className="header-search-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" role="presentation">
               <path
                 d="M10.5 4.75a5.75 5.75 0 1 0 0 11.5 5.75 5.75 0 0 0 0-11.5Zm0-1.5a7.25 7.25 0 1 1 4.5 12.94l4.4 4.41-1.06 1.06-4.4-4.4a7.25 7.25 0 0 1-3.44.87 7.25 7.25 0 0 1 0-14.5Z"
@@ -477,11 +360,198 @@ export default function Header({
               />
             </svg>
           </span>
-          <span className="header-search-btn-label">Search</span>
-        </button>
-      </form>
+          <input
+            ref={searchInputRef}
+            id="header-search-input"
+            className="header-search-input"
+            type="text"
+            placeholder="Search address or holder name…"
+            value={input}
+            onFocus={() => setIsSearchFocused(true)}
+            onChange={(e) => {
+              setInput(e.target.value);
+              setIsSearchFocused(true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setIsSearchFocused(false);
+                if (isMobileViewport) {
+                  setIsMobileSearchOpen(false);
+                }
+              }
+            }}
+            autoComplete="off"
+          />
+          {showSearchSuggestions ? (
+            <div
+              className="header-search-suggestions"
+              role="listbox"
+              aria-label="Search suggestions"
+            >
+              {matchingSuggestions.length > 0 ? (
+                <>
+                  <div className="header-search-suggestions-label">
+                    Matching Holders
+                  </div>
+                  {matchingSuggestions.map((node) => (
+                    <button
+                      key={node.id}
+                      type="button"
+                      className="header-search-suggestion-item"
+                      role="option"
+                      onClick={() => {
+                        setInput(node.label || node.id);
+                        setIsSearchFocused(false);
+                        if (isMobileViewport) {
+                          setIsMobileSearchOpen(false);
+                        }
+                        if (onSelectSearchNode) {
+                          onSelectSearchNode(node);
+                        } else {
+                          onSearch(node.id);
+                        }
+                      }}
+                    >
+                      <span>{node.label || node.shortAddr}</span>
+                      <span className="header-search-suggestion-meta">
+                        {node.shortAddr}
+                      </span>
+                    </button>
+                  ))}
+                </>
+              ) : (
+                <>
+                  {topHolderSuggestion ? (
+                    <>
+                      <div className="header-search-suggestions-label">
+                        Quick Jump
+                      </div>
+                      <button
+                        type="button"
+                        className="header-search-suggestion-item"
+                        role="option"
+                        onClick={() => {
+                          setInput(
+                            topHolderSuggestion.label || topHolderSuggestion.id,
+                          );
+                          setIsSearchFocused(false);
+                          if (isMobileViewport) {
+                            setIsMobileSearchOpen(false);
+                          }
+                          if (onSelectSearchNode) {
+                            onSelectSearchNode(topHolderSuggestion);
+                          } else {
+                            onSearch(topHolderSuggestion.id);
+                          }
+                        }}
+                      >
+                        <span>
+                          Inspect #1 Holder (
+                          {topHolderSuggestion.label ||
+                            topHolderSuggestion.shortAddr}
+                          )
+                        </span>
+                        <span className="header-search-suggestion-meta">
+                          {topHolderSuggestion.shortAddr}
+                        </span>
+                      </button>
+                    </>
+                  ) : null}
+                  {visibleRecentSearches.length > 0 ? (
+                    <>
+                      <div className="header-search-suggestions-label">
+                        Recent Searches
+                      </div>
+                      {visibleRecentSearches.map((recent) => (
+                        <button
+                          key={recent}
+                          type="button"
+                          className="header-search-suggestion-item"
+                          role="option"
+                          onClick={() => {
+                            setInput(recent);
+                            setIsSearchFocused(false);
+                            if (isMobileViewport) {
+                              setIsMobileSearchOpen(false);
+                            }
+                            onSearch(recent);
+                          }}
+                        >
+                          <span>{recent}</span>
+                          <span className="header-search-suggestion-meta">
+                            Recent
+                          </span>
+                        </button>
+                      ))}
+                    </>
+                  ) : null}
+                </>
+              )}
+            </div>
+          ) : null}
+          {input && (
+            <button
+              type="button"
+              className="header-search-clear"
+              onClick={handleClear}
+            >
+              ✕
+            </button>
+          )}
+          {!input ? (
+            <span className="header-search-shortcut" aria-hidden="true">
+              /
+            </span>
+          ) : null}
+          <button
+            type="submit"
+            className="header-search-btn"
+            aria-label="Submit search"
+          >
+            <span className="header-search-btn-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" role="presentation">
+                <path
+                  d="M10.5 4.75a5.75 5.75 0 1 0 0 11.5 5.75 5.75 0 0 0 0-11.5Zm0-1.5a7.25 7.25 0 1 1 4.5 12.94l4.4 4.41-1.06 1.06-4.4-4.4a7.25 7.25 0 0 1-3.44.87 7.25 7.25 0 0 1 0-14.5Z"
+                  fill="currentColor"
+                />
+              </svg>
+            </span>
+            <span className="header-search-btn-label">Search</span>
+          </button>
+          {isMobileViewport ? (
+            <button
+              type="button"
+              className="header-search-mobile-close"
+              onClick={() => {
+                setIsMobileSearchOpen(false);
+                setIsSearchFocused(false);
+              }}
+              aria-label="Close search"
+              title="Close search"
+            >
+              ✕
+            </button>
+          ) : null}
+        </form>
+      ) : null}
 
       <div className="header-settings" ref={settingsRef}>
+        {isMobileViewport && !isMobileSearchOpen ? (
+          <button
+            type="button"
+            className={`header-mobile-search-toggle ${tutorialHighlightTarget === "search" ? "tutorial-highlight" : ""}`}
+            onClick={() => setIsMobileSearchOpen(true)}
+            aria-label="Search"
+            title="Search address or holder"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M10.5 4.75a5.75 5.75 0 1 0 0 11.5 5.75 5.75 0 0 0 0-11.5Zm0-1.5a7.25 7.25 0 1 1 4.5 12.94l4.4 4.41-1.06 1.06-4.4-4.4a7.25 7.25 0 0 1-3.44.87 7.25 7.25 0 0 1 0-14.5Z"
+                fill="currentColor"
+              />
+            </svg>
+          </button>
+        ) : null}
         {isGraphMaxModeEnabled ? (
           <span
             className="header-settings-badge"

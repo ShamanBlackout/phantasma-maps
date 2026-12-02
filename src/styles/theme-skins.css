@@ -137,7 +137,8 @@
 .app-root.theme-dark .stats-card,
 .app-root.theme-dark .map-selected-info,
 .app-root.theme-dark .map-hover-info,
-.app-root.theme-dark .app-shell-popout {
+.app-root.theme-dark .app-shell-popout,
+.app-root.theme-dark .app-shell-more-menu {
   background: linear-gradient(
     180deg,
     rgba(13, 21, 44, 0.84),
@@ -246,6 +247,7 @@
 .app-root.theme-kcal-red .transfers-modal,
 .app-root.theme-kcal-red .token-picker-modal,
 .app-root.theme-kcal-red .app-shell-popout,
+.app-root.theme-kcal-red .app-shell-more-menu,
 .app-root.theme-kcal-red .map-trace-tool,
 .app-root.theme-kcal-red .map-trace-legend {
   background: linear-gradient(
@@ -346,7 +348,8 @@
 .app-root.theme-ghost-blue .stats-section-title,
 .app-root.theme-ghost-blue .map-selected-title,
 .app-root.theme-ghost-blue .app-shell-action-btn,
-.app-root.theme-ghost-blue .app-shell-pill {
+.app-root.theme-ghost-blue .app-shell-pill,
+.app-root.theme-ghost-blue .app-shell-more-item {
   font-family: var(--font-cyber);
   letter-spacing: 0.03em;
 }
@@ -379,6 +382,7 @@
 .app-root.theme-ghost-blue .map-selected-info,
 .app-root.theme-ghost-blue .map-hover-info,
 .app-root.theme-ghost-blue .app-shell-popout,
+.app-root.theme-ghost-blue .app-shell-more-menu,
 .app-root.theme-ghost-blue .transfers-modal,
 .app-root.theme-ghost-blue .token-picker-modal,
 .app-root.theme-ghost-blue .map-trace-tool,
@@ -540,6 +544,7 @@
 }
 
 .app-root.theme-light .app-shell-metric,
+.app-root.theme-light .app-shell-compact-count,
 .app-root.theme-light .stats-token-summary-card {
   background: #eceae2;
   border: 1px solid rgba(24, 28, 34, 0.16);
@@ -589,6 +594,7 @@
 .app-root.theme-light .map-selected-info,
 .app-root.theme-light .map-hover-info,
 .app-root.theme-light .app-shell-popout,
+.app-root.theme-light .app-shell-more-menu,
 .app-root.theme-light .transfers-modal,
 .app-root.theme-light .token-picker-modal,
 .app-root.theme-light .map-trace-tool,

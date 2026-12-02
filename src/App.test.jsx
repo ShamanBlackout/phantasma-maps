@@ -168,6 +168,17 @@ beforeEach(() => {
       };
     }
 
+    if (url.includes("/saturn/trades")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          data: { source: "onchain", items: [] },
+        }),
+      };
+    }
+
     throw new Error(`Unhandled fetch in test: ${url}`);
   });
 });
@@ -334,6 +345,17 @@ test("supports envelope-style API responses", async () => {
               usd_24h_change: 1.25,
             },
           },
+        }),
+      };
+    }
+
+    if (url.includes("/saturn/trades")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          data: { source: "onchain", items: [] },
         }),
       };
     }
@@ -577,6 +599,17 @@ test("max graph setting renders all nodes and edges for the selected token", asy
             usd: 0.5,
             usd_24h_change: 1.25,
           },
+        }),
+      };
+    }
+
+    if (url.includes("/saturn/trades")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          data: { source: "onchain", items: [] },
         }),
       };
     }
@@ -970,7 +1003,10 @@ test("filtered transactions preset downloads a CSV", async () => {
   try {
     render(<App />);
     await user.click(
-      await screen.findByRole("button", { name: /open export presets/i }),
+      await screen.findByRole("button", { name: /more tools/i }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: /open export presets/i }),
     );
     await user.click(
       screen.getByRole("button", { name: /filtered transactions csv/i }),
@@ -1028,6 +1064,7 @@ test("keeps diagnostics details out of header sync and inside diagnostics panel"
   expect(headerSync?.textContent || "").not.toMatch(/Sync lag:/i);
 
   expect(screen.queryByText(/^Source:/i)).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: /more tools/i }));
   await user.click(
     screen.getByRole("button", { name: /open diagnostics panel/i }),
   );
@@ -1134,11 +1171,23 @@ test("shows last api error details in diagnostics", async () => {
       };
     }
 
+    if (url.includes("/saturn/trades")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          data: { source: "onchain", items: [] },
+        }),
+      };
+    }
+
     throw new Error(`Unhandled fetch in test: ${url}`);
   });
 
   render(<App />);
 
+  await user.click(screen.getByRole("button", { name: /more tools/i }));
   await user.click(
     screen.getByRole("button", { name: /open diagnostics panel/i }),
   );
@@ -1178,6 +1227,7 @@ test("closes shell popouts and trace tool on outside click", async () => {
     ).not.toBeInTheDocument();
   });
 
+  await user.click(screen.getByRole("button", { name: /more tools/i }));
   await user.click(
     screen.getByRole("button", { name: /open export presets/i }),
   );
@@ -1191,6 +1241,7 @@ test("closes shell popouts and trace tool on outside click", async () => {
     ).not.toBeInTheDocument();
   });
 
+  await user.click(screen.getByRole("button", { name: /more tools/i }));
   await user.click(
     screen.getByRole("button", { name: /open diagnostics panel/i }),
   );
@@ -1618,4 +1669,143 @@ test("renders safe Saturn swap deep link under token header only for confirmed S
   expect(
     screen.queryByRole("link", { name: /swap soul on saturn operations/i }),
   ).not.toBeInTheDocument();
+});
+
+test("mobile revamp keeps search collapsed behind toggle and opens insights as a drawer", async () => {
+  const user = userEvent.setup();
+  window.matchMedia = createMatchMedia(true);
+  global.matchMedia = window.matchMedia;
+
+  const { container } = render(<App />);
+
+  await waitFor(() => {
+    expect(screen.getByText(/Block Sync/i)).toBeInTheDocument();
+  });
+
+  // Search input is collapsed on mobile until tapped open
+  expect(
+    container.querySelector("#header-search-input"),
+  ).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: /^search$/i }));
+  expect(
+    container.querySelector("#header-search-input"),
+  ).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: /close search/i }));
+  expect(
+    container.querySelector("#header-search-input"),
+  ).not.toBeInTheDocument();
+
+  // StatsPanel starts collapsed on mobile and opens via floating dock button
+  expect(screen.queryByText(/Token intelligence/i)).not.toBeInTheDocument();
+  const dockButton = screen.getByRole("button", {
+    name: /open insights drawer/i,
+  });
+  await user.click(dockButton);
+
+  expect(await screen.findByText(/Token intelligence/i)).toBeInTheDocument();
+  expect(
+    container.querySelector(".mobile-stats-scrim"),
+  ).toBeInTheDocument();
+
+  await user.click(
+    screen.getByRole("button", { name: /collapse stats panel/i }),
+  );
+  expect(screen.queryByText(/Token intelligence/i)).not.toBeInTheDocument();
+  expect(
+    container.querySelector(".mobile-stats-scrim"),
+  ).not.toBeInTheDocument();
+});
+
+test("displays recent Saturn DEX trades banner at the top and allows dismissing it", async () => {
+  const user = userEvent.setup();
+  const defaultFetch = global.fetch.getMockImplementation();
+
+  global.fetch.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.includes("/saturn/trades")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          data: {
+            source: "onchain",
+            items: [
+              {
+                id: "trade-1",
+                txHash: "0xTRADE123",
+                timestamp: new Date(Date.now() - 180_000).toISOString(),
+                trader: "P2K78Cj6nAGMsB1QV8qxruZWhspoyRP3XWKdcSppDKGTg5d",
+                tokenIn: "KCAL",
+                amountIn: 2500,
+                tokenOut: "TAZ",
+                amountOut: 11.2,
+                valueUsd: null,
+                kind: "swap",
+              },
+            ],
+          },
+        }),
+      };
+    }
+    return defaultFetch(input);
+  });
+
+  render(<App />);
+
+  const banner = await screen.findByRole("region", {
+    name: /recent saturn dex trades/i,
+  });
+  expect(banner).toHaveTextContent("SATURN DEX");
+  expect(banner).toHaveTextContent("2.50K");
+  expect(banner).toHaveTextContent("KCAL");
+  expect(banner).toHaveTextContent("TAZ");
+
+  await user.click(
+    screen.getByRole("button", { name: /hide saturn trades banner/i }),
+  );
+  expect(
+    screen.queryByRole("region", { name: /recent saturn dex trades/i }),
+  ).not.toBeInTheDocument();
+});
+
+test("opens More tools overflow menu, dismisses on Escape, and closes when selecting Exports", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+
+  const moreButton = await screen.findByRole("button", { name: /more tools/i });
+  expect(moreButton).toHaveAttribute("aria-expanded", "false");
+
+  await user.click(moreButton);
+  expect(moreButton).toHaveAttribute("aria-expanded", "true");
+  const moreMenu = screen.getByRole("group", { name: /more map tools/i });
+  expect(moreMenu).toBeInTheDocument();
+  expect(moreMenu.closest(".app-shell-bar")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: /open export presets/i }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: /open diagnostics panel/i }),
+  ).toBeInTheDocument();
+
+  await user.keyboard("{Escape}");
+  await waitFor(() => {
+    expect(
+      screen.queryByRole("group", { name: /more map tools/i }),
+    ).not.toBeInTheDocument();
+  });
+  expect(moreButton).toHaveAttribute("aria-expanded", "false");
+
+  await user.click(moreButton);
+  await user.click(
+    screen.getByRole("button", { name: /open export presets/i }),
+  );
+  expect(
+    screen.queryByRole("group", { name: /more map tools/i }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("dialog", { name: /export presets/i }),
+  ).toBeInTheDocument();
 });
