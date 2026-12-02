@@ -16,6 +16,7 @@ const TRANSACTION_EXPORT_HEADERS = [
   "Amount",
   "USD (Now)",
   "Transaction Hash",
+  "Event Kind",
 ];
 
 function parseOptionalNumber(value) {
@@ -26,6 +27,8 @@ function parseOptionalNumber(value) {
 // Converts the transactions modal filter inputs into GET /transactions query filters.
 export function buildTransactionApiFilters({
   direction,
+  eventKind,
+  includeGasFees,
   counterparty,
   startTime,
   endTime,
@@ -39,9 +42,20 @@ export function buildTransactionApiFilters({
 }) {
   const startTs = parseUtcDateTimeInput(startTime);
   const endTs = parseUtcDateTimeInput(endTime);
+  const normalizedKind = String(eventKind || "")
+    .trim()
+    .toLowerCase();
 
   return {
     direction,
+    eventKind:
+      normalizedKind === "transfer" ||
+      normalizedKind === "mint" ||
+      normalizedKind === "burn" ||
+      normalizedKind === "gas_fee"
+        ? normalizedKind
+        : "all",
+    includeGasFees: Boolean(includeGasFees),
     counterparty,
     startTime: startTs === null ? "" : new Date(startTs).toISOString(),
     endTime: endTs === null ? "" : new Date(endTs).toISOString(),
@@ -84,6 +98,10 @@ export function mapApiTransaction(
       transaction.id ||
         `${txHash}-${transaction.event_index ?? transaction.eventIndex ?? index}`,
     ),
+    eventKind:
+      String(transaction.eventKind ?? transaction.event_kind ?? "transfer")
+        .trim()
+        .toLowerCase() || "transfer",
     direction: isOutgoing ? "To" : "From",
     counterpartLabel:
       counterpartNode?.label ||
@@ -113,6 +131,7 @@ export function toTransactionExportRows(transactions) {
     amount: tx.amount,
     usdNow: tx.usd,
     transactionHash: tx.transactionHash,
+    eventKind: tx.eventKind || "transfer",
   }));
 }
 
@@ -128,6 +147,7 @@ export function transactionExportRowsToCsv(rows) {
       row.amount,
       row.usdNow,
       row.transactionHash,
+      row.eventKind || "transfer",
     ]),
   );
 }

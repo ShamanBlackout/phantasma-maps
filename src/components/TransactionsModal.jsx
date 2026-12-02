@@ -1,5 +1,29 @@
 import React, { useLayoutEffect, useRef } from "react";
 
+const EVENT_KIND_OPTIONS = [
+  { value: "all", label: "All" },
+  { value: "transfer", label: "Transfer" },
+  { value: "mint", label: "Mint" },
+  { value: "burn", label: "Burn" },
+  { value: "gas_fee", label: "Gas Fee" },
+];
+
+function formatEventKindBadge(eventKind) {
+  const kind = String(eventKind || "transfer")
+    .trim()
+    .toLowerCase();
+  if (kind === "gas_fee") {
+    return { label: "Gas Fee", className: "is-gas-fee" };
+  }
+  if (kind === "mint") {
+    return { label: "Mint", className: "is-mint" };
+  }
+  if (kind === "burn") {
+    return { label: "Burn", className: "is-burn" };
+  }
+  return { label: "Transfer", className: "is-transfer" };
+}
+
 function TransactionsModal({
   isOpen,
   selectedNode,
@@ -27,6 +51,10 @@ function TransactionsModal({
   hasUsdFilter,
   transactionDirFilter,
   setTransactionDirFilter,
+  transactionEventKindFilter = "all",
+  setTransactionEventKindFilter,
+  transactionIncludeGasFees = false,
+  setTransactionIncludeGasFees,
   transactionCounterpartyFilter,
   setTransactionCounterpartyFilter,
   transactionStartTime,
@@ -48,6 +76,7 @@ function TransactionsModal({
   pagedTransactions,
   nodeById,
   setSelectedNode,
+  onFocusNode,
   handleCopyAddress,
   copiedAddress,
   explorerBase,
@@ -67,12 +96,18 @@ function TransactionsModal({
     if (!isOpen) return undefined;
 
     const syncBackdropOffset = () => {
+      const saturnBannerHeight =
+        document.querySelector(".saturn-trade-banner")?.getBoundingClientRect()
+          .height || 0;
       const headerHeight =
         document.querySelector(".header")?.getBoundingClientRect().height || 0;
       const shellBarHeight =
         document.querySelector(".app-shell-bar")?.getBoundingClientRect()
           .height || 0;
-      const topOffset = Math.max(84, Math.round(headerHeight + shellBarHeight));
+      const topOffset = Math.max(
+        84,
+        Math.round(saturnBannerHeight + headerHeight + shellBarHeight),
+      );
 
       if (backdropRef.current) {
         backdropRef.current.style.setProperty(
@@ -100,6 +135,20 @@ function TransactionsModal({
       key: "dir",
       label: `Dir: ${transactionDirFilter}`,
       onClear: () => setTransactionDirFilter("all"),
+    });
+  }
+  if (transactionEventKindFilter && transactionEventKindFilter !== "all") {
+    activeFilterChips.push({
+      key: "eventKind",
+      label: `Type: ${formatEventKindBadge(transactionEventKindFilter).label}`,
+      onClear: () => setTransactionEventKindFilter?.("all"),
+    });
+  }
+  if (transactionIncludeGasFees && transactionEventKindFilter === "all") {
+    activeFilterChips.push({
+      key: "includeGasFees",
+      label: "Including Gas Fees",
+      onClear: () => setTransactionIncludeGasFees?.(false),
     });
   }
   if (hasCounterpartyFilter) {
@@ -155,7 +204,7 @@ function TransactionsModal({
           <div className="transfers-modal-head-top">
             <div className="transfers-modal-head-info">
               <div className="transfers-modal-kicker">
-                LCARS Transaction Console
+                Wallet Transfer Ledger
               </div>
               <div className="transfers-modal-head-title-row">
                 <h3 className="transfers-modal-title">All Transactions</h3>
@@ -163,6 +212,52 @@ function TransactionsModal({
                   Wallet: {selectedNode.shortAddr}
                 </p>
               </div>
+              {setTransactionEventKindFilter || setTransactionIncludeGasFees ? (
+                <div className="transactions-type-toolbar">
+                  {setTransactionEventKindFilter ? (
+                    <div
+                      className="transactions-type-pills"
+                      role="group"
+                      aria-label="Filter by event type"
+                    >
+                      {EVENT_KIND_OPTIONS.map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          className={`transactions-type-pill ${transactionEventKindFilter === option.value ? "is-active" : ""}`}
+                          onClick={() =>
+                            setTransactionEventKindFilter(option.value)
+                          }
+                          aria-pressed={transactionEventKindFilter === option.value}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  {setTransactionIncludeGasFees ? (
+                    <button
+                      type="button"
+                      className={`transactions-gas-toggle ${transactionIncludeGasFees || transactionEventKindFilter === "gas_fee" ? "is-active" : ""}`}
+                      onClick={() => {
+                        if (transactionEventKindFilter !== "all") {
+                          setTransactionEventKindFilter?.("all");
+                        }
+                        setTransactionIncludeGasFees((value) => !value);
+                      }}
+                      aria-pressed={Boolean(
+                        transactionIncludeGasFees ||
+                          transactionEventKindFilter === "gas_fee",
+                      )}
+                      title="Include or exclude KCAL validator gas-fee burns"
+                    >
+                      {transactionIncludeGasFees
+                        ? "Gas Fees: Shown"
+                        : "Include Gas Fees"}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               {isSelectedNodeTransactionsLoading ? (
                 <span className="transfers-modal-status transfers-modal-status-loading">
                   Loading from API…
@@ -574,113 +669,125 @@ function TransactionsModal({
               </thead>
               <tbody>
                 {filteredTransactions.length ? (
-                  pagedTransactions.map((transfer, rowIndex) => (
-                    <tr
-                      key={transfer.id}
-                      className="transactions-row"
-                      style={{ "--tx-row-index": Math.min(rowIndex, 10) }}
-                    >
-                      <td
-                        className={`transfer-dir ${transfer.direction === "From" ? "from" : "to"}`}
+                  pagedTransactions.map((transfer, rowIndex) => {
+                    const kindBadge = formatEventKindBadge(transfer.eventKind);
+                    const targetCounterparty =
+                      transfer.counterpartAddress || transfer.counterpartAddr;
+                    return (
+                      <tr
+                        key={transfer.id}
+                        className="transactions-row"
+                        style={{ "--tx-row-index": Math.min(rowIndex, 10) }}
                       >
-                        {transfer.direction}
-                      </td>
-                      <td>
-                        <div className="transfer-counterparty-row">
-                          <div className="transfer-counterparty">
-                            {transfer.counterpartLabel}
-                          </div>
-                          {nodeById.has(
-                            transfer.counterpartAddress ||
-                              transfer.counterpartAddr,
-                          ) && (
+                        <td
+                          data-label="Dir"
+                          className={`transfer-dir ${transfer.direction === "From" ? "from" : "to"}`}
+                        >
+                          <span className="transfer-dir-wrap">
+                            <span>{transfer.direction}</span>
+                            <span
+                              className={`transfer-kind-badge ${kindBadge.className}`}
+                            >
+                              {kindBadge.label}
+                            </span>
+                          </span>
+                        </td>
+                        <td data-label="Counterparty">
+                          <div className="transfer-counterparty-row">
+                            <div className="transfer-counterparty">
+                              {transfer.counterpartLabel}
+                            </div>
+                            {nodeById.has(targetCounterparty) && (
+                              <button
+                                type="button"
+                                className="transfer-action transfer-action-focus"
+                                onClick={() => {
+                                  const targetNode =
+                                    nodeById.get(targetCounterparty);
+                                  closeTransfersModal();
+                                  if (onFocusNode && targetNode) {
+                                    onFocusNode(targetNode);
+                                  } else {
+                                    setSelectedNode(targetNode);
+                                  }
+                                }}
+                                aria-label="Focus this node on the map"
+                                title="Focus this node on the map"
+                              >
+                                ⊙
+                              </button>
+                            )}
                             <button
                               type="button"
-                              className="transfer-action transfer-action-focus"
-                              onClick={() => {
-                                const addr =
-                                  transfer.counterpartAddress ||
-                                  transfer.counterpartAddr;
-                                closeTransfersModal();
-                                setSelectedNode(nodeById.get(addr));
-                              }}
-                              aria-label="Focus this node on the map"
-                              title="Focus this node on the map"
+                              className="transfer-action"
+                              onClick={() =>
+                                handleCopyAddress(targetCounterparty)
+                              }
+                              aria-label="Copy counterpart address"
+                              title="Copy counterpart address"
                             >
-                              ⊙
+                              {copiedAddress === targetCounterparty
+                                ? "Copied"
+                                : "Copy"}
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            className="transfer-action"
-                            onClick={() =>
-                              handleCopyAddress(
-                                transfer.counterpartAddress ||
-                                  transfer.counterpartAddr,
-                              )
-                            }
-                            aria-label="Copy counterpart address"
-                            title="Copy counterpart address"
+                            <a
+                              className="transfer-action"
+                              href={`${explorerBase}${encodeURIComponent(targetCounterparty)}`}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                              aria-label="Open address on Phantasma Explorer"
+                              title="Open address on Phantasma Explorer"
+                            >
+                              ↗
+                            </a>
+                          </div>
+                        </td>
+                        <td data-label="Time">{transfer.timeUtc}</td>
+                        <td data-label="Token">{transfer.token}</td>
+                        <td data-label="Amount">
+                          {fmtTokenAmount(transfer.amount)}
+                        </td>
+                        <td data-label="USD (Now)">
+                          {fmtUsdAmount(transfer.usd)}
+                        </td>
+                        <td data-label="Tx Hash">
+                          <div
+                            className="transfer-hash-cell"
+                            title={transfer.transactionHash}
                           >
-                            {copiedAddress ===
-                            (transfer.counterpartAddress ||
-                              transfer.counterpartAddr)
-                              ? "Copied"
-                              : "Copy"}
-                          </button>
-                          <a
-                            className="transfer-action"
-                            href={`${explorerBase}${encodeURIComponent(transfer.counterpartAddress || transfer.counterpartAddr)}`}
-                            target="_blank"
-                            rel="noreferrer noopener"
-                            aria-label="Open address on Phantasma Explorer"
-                            title="Open address on Phantasma Explorer"
-                          >
-                            ↗
-                          </a>
-                        </div>
-                      </td>
-                      <td>{transfer.timeUtc}</td>
-                      <td>{transfer.token}</td>
-                      <td>{fmtTokenAmount(transfer.amount)}</td>
-                      <td>{fmtUsdAmount(transfer.usd)}</td>
-                      <td>
-                        <div
-                          className="transfer-hash-cell"
-                          title={transfer.transactionHash}
-                        >
-                          <span className="transfer-hash">
-                            {transfer.transactionHash}
-                          </span>
-                          <button
-                            type="button"
-                            className="transfer-action"
-                            onClick={() =>
-                              handleCopyTransactionHash(
-                                transfer.transactionHash,
-                              )
-                            }
-                            aria-label="Copy transaction hash"
-                            title="Copy transaction hash"
-                          >
-                            {copiedTxHash === transfer.transactionHash
-                              ? "Copied"
-                              : "Copy"}
-                          </button>
-                          <a
-                            className="transfer-action"
-                            href={`${txExplorerBase}${encodeURIComponent(transfer.transactionHash)}`}
-                            target="_blank"
-                            rel="noreferrer noopener"
-                            aria-label="Open transaction on Phantasma Explorer"
-                            title="Open transaction on Phantasma Explorer"
-                          >
-                            ↗
-                          </a>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+                            <span className="transfer-hash">
+                              {transfer.transactionHash}
+                            </span>
+                            <button
+                              type="button"
+                              className="transfer-action"
+                              onClick={() =>
+                                handleCopyTransactionHash(
+                                  transfer.transactionHash,
+                                )
+                              }
+                              aria-label="Copy transaction hash"
+                              title="Copy transaction hash"
+                            >
+                              {copiedTxHash === transfer.transactionHash
+                                ? "Copied"
+                                : "Copy"}
+                            </button>
+                            <a
+                              className="transfer-action"
+                              href={`${txExplorerBase}${encodeURIComponent(transfer.transactionHash)}`}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                              aria-label="Open transaction on Phantasma Explorer"
+                              title="Open transaction on Phantasma Explorer"
+                            >
+                              ↗
+                            </a>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
                 ) : (
                   <tr>
                     <td colSpan={7} className="transfers-empty">

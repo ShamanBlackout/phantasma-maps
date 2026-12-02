@@ -4609,3 +4609,155 @@
     animation: none;
   }
 }
+
+/* ── Transactions Event-Kind Toolbar, Badges & 30d Activity Metrics ─────── */
+.transactions-type-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.transactions-type-pills {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.transactions-type-pill,
+.transactions-gas-toggle {
+  min-height: 24px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(116, 168, 232, 0.28);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(210, 228, 250, 0.88);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--motion-fast, 120ms) ease,
+    border-color var(--motion-fast, 120ms) ease,
+    color var(--motion-fast, 120ms) ease;
+}
+
+.transactions-type-pill:hover,
+.transactions-gas-toggle:hover {
+  border-color: rgba(var(--accent-rgb), 0.55);
+  background: rgba(var(--accent-rgb), 0.14);
+}
+
+.transactions-type-pill.is-active,
+.transactions-gas-toggle.is-active {
+  border-color: rgba(var(--accent-rgb), 0.72);
+  background: rgba(var(--accent-rgb), 0.24);
+  color: #ffffff;
+}
+
+.transfer-dir-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.transfer-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  border: 1px solid rgba(116, 168, 232, 0.28);
+  background: rgba(116, 168, 232, 0.12);
+  color: rgba(206, 228, 255, 0.9);
+}
+
+.transfer-kind-badge.is-mint {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+
+.transfer-kind-badge.is-burn {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
+
+.transfer-kind-badge.is-gas-fee {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+.map-selected-sparkline-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.map-selected-sparkline-metric strong.is-positive {
+  color: #4ade80;
+}
+
+.map-selected-sparkline-metric strong.is-negative {
+  color: #f87171;
+}
+
+.map-selected-sparkline-empty {
+  font-size: 11px;
+  color: rgba(173, 201, 230, 0.72);
+  padding: 6px 2px 2px;
+}
+
+.app-root.theme-light .transactions-type-pill,
+.app-root.theme-light .transactions-gas-toggle {
+  border-color: rgba(24, 28, 34, 0.22);
+  background: rgba(255, 255, 255, 0.85);
+  color: #243040;
+}
+
+.app-root.theme-light .transactions-type-pill.is-active,
+.app-root.theme-light .transactions-gas-toggle.is-active {
+  border-color: #e84c1e;
+  background: rgba(232, 76, 30, 0.14);
+  color: #9a2f0e;
+}
+
+.app-root.theme-light .transfer-kind-badge {
+  border-color: rgba(24, 28, 34, 0.2);
+  background: rgba(24, 28, 34, 0.06);
+  color: #374151;
+}
+
+.app-root.theme-light .transfer-kind-badge.is-mint {
+  border-color: rgba(5, 150, 105, 0.36);
+  background: rgba(16, 185, 129, 0.12);
+  color: #065f46;
+}
+
+.app-root.theme-light .transfer-kind-badge.is-burn {
+  border-color: rgba(220, 38, 38, 0.36);
+  background: rgba(239, 68, 68, 0.12);
+  color: #991b1b;
+}
+
+.app-root.theme-light .transfer-kind-badge.is-gas-fee {
+  border-color: rgba(217, 119, 6, 0.4);
+  background: rgba(245, 158, 11, 0.14);
+  color: #92400e;
+}
+
+.app-root.theme-light .map-selected-sparkline-metric strong.is-positive {
+  color: #15803d;
+}
+
+.app-root.theme-light .map-selected-sparkline-metric strong.is-negative {
+  color: #b91c1c;
+}
+
+.app-root.theme-light .map-selected-sparkline-empty {
+  color: #5b6472;
+}

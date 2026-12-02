@@ -5,10 +5,18 @@ const canvasContext = {
   arc: vi.fn(),
   beginPath: vi.fn(),
   clearRect: vi.fn(),
+  clip: vi.fn(),
+  closePath: vi.fn(),
   fill: vi.fn(),
+  fillRect: vi.fn(),
   fillText: vi.fn(),
   lineTo: vi.fn(),
   moveTo: vi.fn(),
+  quadraticCurveTo: vi.fn(),
+  restore: vi.fn(),
+  roundRect: vi.fn(),
+  save: vi.fn(),
+  setLineDash: vi.fn(),
   setTransform: vi.fn(),
   stroke: vi.fn(),
 };
@@ -173,4 +181,31 @@ describe("BubbleMap canvas renderer", () => {
       unmount();
     },
   );
+
+  it("renders the Option 1 mobile treemap view when isMobileViewport is true", async () => {
+    const { unmount } = render(
+      <BubbleMap
+        nodes={[
+          { id: "wallet-a", label: "KuCoin", value: 70, type: "dominant" },
+          { id: "wallet-b", label: "Whale #1", value: 30, type: "large" },
+        ]}
+        links={[{ source: "wallet-a", target: "wallet-b" }]}
+        onNodeClick={vi.fn()}
+        onNodeHover={vi.fn()}
+        selectedNodeId="wallet-a"
+        currentSupply={100}
+        colorTheme="dark"
+        isMobileViewport={true}
+      />,
+    );
+
+    const treemapCanvas = screen.getByRole("application", {
+      name: /interactive wallet treemap/i,
+    });
+    expect(treemapCanvas).toBeInTheDocument();
+    await waitFor(() => {
+      expect(canvasContext.roundRect).toHaveBeenCalled();
+    });
+    unmount();
+  });
 });

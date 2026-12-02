@@ -15,7 +15,6 @@ import TourPanel from "./components/TourPanel";
 import TraceLegend from "./components/TraceLegend";
 import TraceToolForm from "./components/TraceToolForm";
 import MapLoadingOverlay from "./components/MapLoadingOverlay";
-import MobileInspectSheet from "./components/MobileInspectSheet";
 import LiveInsightBar from "./components/LiveInsightBar";
 import SaturnTradeBanner from "./components/SaturnTradeBanner";
 import ToastBanner from "./components/ToastBanner";
@@ -169,6 +168,10 @@ export default function App() {
     setActiveTransactionFilter,
     transactionDirFilter,
     setTransactionDirFilter,
+    transactionEventKindFilter,
+    setTransactionEventKindFilter,
+    transactionIncludeGasFees,
+    setTransactionIncludeGasFees,
     transactionCounterpartyFilter,
     setTransactionCounterpartyFilter,
     transactionStartTime,
@@ -1827,6 +1830,8 @@ export default function App() {
     setSelectedNodeApiTransactionsTotal,
     transactionCounterpartyFilter,
     transactionDirFilter,
+    transactionEventKindFilter,
+    transactionIncludeGasFees,
     transactionEndTime,
     transactionMaxAmount,
     transactionMaxUsd,
@@ -1845,6 +1850,8 @@ export default function App() {
     setTransactionPage,
     selectedTokenSymbol,
     transactionDirFilter,
+    transactionEventKindFilter,
+    transactionIncludeGasFees,
     transactionCounterpartyFilter,
     transactionStartTime,
     transactionEndTime,
@@ -1915,6 +1922,8 @@ export default function App() {
     selectedNodeTransfers,
     transactionCounterpartyFilter,
     transactionDirFilter,
+    transactionEventKindFilter,
+    transactionIncludeGasFees,
     transactionEndTime,
     transactionMaxAmount,
     transactionMaxUsd,
@@ -2033,6 +2042,8 @@ export default function App() {
 
     const apiFilters = buildTransactionApiFilters({
       direction: transactionDirFilter,
+      eventKind: transactionEventKindFilter,
+      includeGasFees: transactionIncludeGasFees,
       counterparty: transactionCounterpartyFilter,
       startTime: transactionStartTime,
       endTime: transactionEndTime,
@@ -3436,8 +3447,11 @@ export default function App() {
             links={renderedGraphLinks}
             onNodeClick={(node) => {
               setSelectedNode(node);
-              if (isMobileViewport && node) {
-                setIsMobileStatsOpen(false);
+              if (isMobileViewport) {
+                setIsMobileInspectOpen(false);
+                if (node) {
+                  setIsMobileStatsOpen(false);
+                }
               }
               if (node?.id) {
                 markInvestigationDone("inspectWhale");
@@ -3465,6 +3479,8 @@ export default function App() {
             tracePathHighlights={activeTracePathHighlights}
             moverNodeIds={moverNodeIds}
             watchlistedNodeIds={watchlistedNodeIds}
+            isMobileViewport={isMobileViewport}
+            tokenSymbol={selectedTokenSymbol}
             onReady={(actions) => {
               bubbleMapActionsRef.current = actions;
             }}
@@ -3635,7 +3651,7 @@ export default function App() {
               </div>
             </div>
           ) : null}
-          {infoNode && (
+          {!isMobileViewport && infoNode && (
             <div className="map-hover-info is-active">
               <div className="map-hover-title">{infoNode.label}</div>
               <div className="map-hover-addr-full">{infoNode.id}</div>
@@ -3659,17 +3675,21 @@ export default function App() {
               </div>
             </div>
           )}
-          {resolvedSelectedNode && (
+          {resolvedSelectedNode && (!isMobileViewport || isMobileInspectOpen) ? (
             <div
               className="map-sheet-scrim"
               onClick={() => {
-                setSelectedNode(null);
-                setHoveredNode(null);
+                if (isMobileViewport) {
+                  setIsMobileInspectOpen(false);
+                } else {
+                  setSelectedNode(null);
+                  setHoveredNode(null);
+                }
               }}
               aria-hidden="true"
             />
-          )}
-          {resolvedSelectedNode && (
+          ) : null}
+          {resolvedSelectedNode && (!isMobileViewport || isMobileInspectOpen) ? (
             <div
               className={
                 activeTutorialTarget === "selected-node"
@@ -3682,7 +3702,13 @@ export default function App() {
                 copiedAddress={copiedAddress}
                 onCopyAddress={handleCopyAddress}
                 explorerBase={PHANTASMA_EXPLORER_BASE}
-                onClose={() => setSelectedNode(null)}
+                onClose={() => {
+                  if (isMobileViewport) {
+                    setIsMobileInspectOpen(false);
+                  } else {
+                    setSelectedNode(null);
+                  }
+                }}
                 fmtSharePct={fmtSharePct}
                 currentSupply={currentSupplyBase}
                 fmtTokenAmount={fmtTokenAmount}
@@ -3712,27 +3738,70 @@ export default function App() {
                 onShareSnapshot={handleShareSnapshot}
               />
             </div>
-          )}
-          {isMobileViewport && resolvedSelectedNode ? (
-            <div className="mobile-inspect-entry">
-              <button
-                type="button"
-                className="mobile-inspect-toggle"
-                onClick={() => setIsMobileInspectOpen((open) => !open)}
-              >
-                {isMobileInspectOpen ? "Hide Inspect" : "Inspect"}
-              </button>
-            </div>
           ) : null}
-          {isMobileViewport && resolvedSelectedNode && isMobileInspectOpen ? (
-            <MobileInspectSheet
-              activeTokenInfo={activeTokenInfo}
-              currentSupplyBase={currentSupplyBase}
-              handleShowNodeConnections={handleShowNodeConnections}
-              resolvedSelectedNode={resolvedSelectedNode}
-              setIsMobileInspectOpen={setIsMobileInspectOpen}
-              setIsTransfersModalOpen={setIsTransfersModalOpen}
-            />
+          {isMobileViewport &&
+          resolvedSelectedNode &&
+          !isMobileInspectOpen &&
+          !isMobileStatsOpen &&
+          !isFocusMode ? (
+            <div
+              className="mobile-selected-dock"
+              role="region"
+              aria-label="Selected wallet quick bar"
+            >
+              <div className="mobile-selected-dock-head">
+                <span className="mobile-selected-dock-title">
+                  <strong>{resolvedSelectedNode.label}</strong>
+                  <span className="mobile-selected-dock-share">
+                    {fmtSharePct(
+                      resolvedSelectedNode.value,
+                      currentSupplyBase,
+                      resolvedSelectedNode.pct,
+                    )}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="mobile-selected-dock-close"
+                  onClick={() => {
+                    setSelectedNode(null);
+                    setHoveredNode(null);
+                    setIsMobileInspectOpen(false);
+                  }}
+                  aria-label="Clear selected wallet"
+                  title="Clear selection"
+                >
+                  ×
+                </button>
+              </div>
+              <div className="mobile-selected-dock-actions">
+                <button
+                  type="button"
+                  onClick={() => setIsMobileInspectOpen(true)}
+                >
+                  Details
+                </button>
+                {canShowSelectedNodeConnections ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleShowNodeConnections(resolvedSelectedNode.id)
+                    }
+                  >
+                    {isConnectionsView ? "Graphing" : "Connections"}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsTransfersModalOpen(true);
+                    triggerMotionCue("modal");
+                  }}
+                >
+                  Txns
+                </button>
+              </div>
+            </div>
           ) : null}
           <div className="map-hint">
             <span className="map-hint-text">
@@ -3775,7 +3844,7 @@ export default function App() {
                 className="map-hint-fit-btn"
                 onClick={() => bubbleMapActionsRef.current?.fitToView?.()}
                 aria-label="Fit to View"
-                title="Fit all bubbles into view"
+                title="Fit all wallets into view"
               >
                 <span aria-hidden="true">⊡</span>
                 <span className="map-hint-fit-label"> Fit to View</span>
@@ -3926,6 +3995,10 @@ export default function App() {
         hasUsdFilter={hasUsdFilter}
         transactionDirFilter={transactionDirFilter}
         setTransactionDirFilter={setTransactionDirFilter}
+        transactionEventKindFilter={transactionEventKindFilter}
+        setTransactionEventKindFilter={setTransactionEventKindFilter}
+        transactionIncludeGasFees={transactionIncludeGasFees}
+        setTransactionIncludeGasFees={setTransactionIncludeGasFees}
         transactionCounterpartyFilter={transactionCounterpartyFilter}
         setTransactionCounterpartyFilter={setTransactionCounterpartyFilter}
         transactionStartTime={transactionStartTime}
@@ -3947,6 +4020,7 @@ export default function App() {
         pagedTransactions={pagedTransactions}
         nodeById={nodeById}
         setSelectedNode={setSelectedNode}
+        onFocusNode={handleSelectAndFocusNode}
         handleCopyAddress={handleCopyAddress}
         copiedAddress={copiedAddress}
         explorerBase={PHANTASMA_EXPLORER_BASE}

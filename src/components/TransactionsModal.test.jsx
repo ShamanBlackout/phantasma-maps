@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import TransactionsModal from "./TransactionsModal";
 import { fmtTokenAmount, fmtUsdAmount } from "../lib/format";
 
@@ -79,3 +79,56 @@ test.each([
     ).toBeInTheDocument();
   },
 );
+
+test("renders eventKind badges, type/gas filter controls, mobile data-labels, and onFocusNode callback", () => {
+  const setTransactionEventKindFilter = vi.fn();
+  const setTransactionIncludeGasFees = vi.fn();
+  const closeTransfersModal = vi.fn();
+  const onFocusNode = vi.fn();
+  const targetNode = {
+    id: "P2KBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+    label: "Wallet B",
+  };
+  const transfer = {
+    id: "mint-1",
+    direction: "From",
+    eventKind: "mint",
+    counterpartAddress: targetNode.id,
+    counterpartLabel: "Wallet B",
+    timeUtc: "01:00:00 UTC",
+    token: "KCAL",
+    amount: 500,
+    usd: 12.5,
+    transactionHash: "0xMINT1",
+  };
+
+  renderModal({
+    filteredTransactions: [transfer],
+    pagedTransactions: [transfer],
+    nodeById: new Map([[targetNode.id, targetNode]]),
+    closeTransfersModal,
+    onFocusNode,
+    transactionEventKindFilter: "all",
+    setTransactionEventKindFilter,
+    transactionIncludeGasFees: false,
+    setTransactionIncludeGasFees,
+    fmtTokenAmount,
+    fmtUsdAmount,
+  });
+
+  expect(screen.getByText("Wallet Transfer Ledger")).toBeInTheDocument();
+  expect(screen.getByText("Mint", { selector: ".transfer-kind-badge" })).toBeInTheDocument();
+
+  const amountCell = screen.getByRole("cell", { name: "500.00", exact: true });
+  expect(amountCell).toHaveAttribute("data-label", "Amount");
+
+  fireEvent.click(screen.getByRole("button", { name: "Gas Fee" }));
+  expect(setTransactionEventKindFilter).toHaveBeenCalledWith("gas_fee");
+
+  fireEvent.click(screen.getByRole("button", { name: /include gas fees/i }));
+  expect(setTransactionIncludeGasFees).toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: /focus this node on the map/i }));
+  expect(closeTransfersModal).toHaveBeenCalled();
+  expect(onFocusNode).toHaveBeenCalledWith(targetNode);
+});

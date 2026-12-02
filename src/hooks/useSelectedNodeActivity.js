@@ -30,7 +30,7 @@ export default function useSelectedNodeActivity({
     const now = Date.now();
     const cacheTtlMs = 2 * 60 * 1000;
 
-    if (cachedEntry?.items?.length) {
+    if (cachedEntry && Array.isArray(cachedEntry.items)) {
       setSelectedNodeSparkline(cachedEntry.items);
       const isFresh = now - Number(cachedEntry.fetchedAt || 0) < cacheTtlMs;
       if (isFresh) {

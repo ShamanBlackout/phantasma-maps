@@ -25,6 +25,8 @@ export default function useSelectedNodeTransactions({
   setSelectedNodeApiTransactionsTotal,
   transactionCounterpartyFilter,
   transactionDirFilter,
+  transactionEventKindFilter = "all",
+  transactionIncludeGasFees = false,
   transactionEndTime,
   transactionMaxAmount,
   transactionMaxUsd,
@@ -52,6 +54,8 @@ export default function useSelectedNodeTransactions({
 
       const apiFilters = buildTransactionApiFilters({
         direction: transactionDirFilter,
+        eventKind: transactionEventKindFilter,
+        includeGasFees: transactionIncludeGasFees,
         counterparty: transactionCounterpartyFilter,
         startTime: transactionStartTime,
         endTime: transactionEndTime,
@@ -118,6 +122,8 @@ export default function useSelectedNodeTransactions({
     selectedTokenSymbol,
     transactionPage,
     transactionDirFilter,
+    transactionEventKindFilter,
+    transactionIncludeGasFees,
     transactionCounterpartyFilter,
     transactionStartTime,
     transactionEndTime,

@@ -7,6 +7,13 @@ import {
   PREWARM_ALPHA_MIN,
   PREWARM_START_ALPHA,
 } from "../graph/layout";
+import {
+  assignOrbitalTargets,
+  classifyOrbitalNode,
+  tracePolygonPath,
+  traceSparkPath,
+} from "../graph/orbitalLayout";
+import MobileTreemapMap from "./MobileTreemapMap";
 
 const PAN_HINT_THRESHOLD = 20;
 const BOUNDS_UPDATE_EVERY = 5;
@@ -32,8 +39,25 @@ function getNodeId(endpoint) {
   return typeof endpoint === "object" ? endpoint?.id : endpoint;
 }
 
+function traceNodeShape(context, node, radius) {
+  const shape = node?.orbitalShape || "hex";
+  if (shape === "diamond") {
+    tracePolygonPath(context, node.x, node.y, radius, 4, 0);
+    return;
+  }
+  if (shape === "octagon") {
+    tracePolygonPath(context, node.x, node.y, radius, 8, Math.PI / 8);
+    return;
+  }
+  if (shape === "spark") {
+    traceSparkPath(context, node.x, node.y, radius);
+    return;
+  }
+  tracePolygonPath(context, node.x, node.y, radius, 6, -Math.PI / 2);
+}
+
 /**
- * Draws a subtle skin-specific screen-space backdrop behind the graph canvas
+ * Draws a subtle skin-specific screen-space backdrop behind the orbital radar
  * using only standard 2D path/circle primitives.
  */
 function drawSkinBackdrop(
@@ -46,12 +70,10 @@ function drawSkinBackdrop(
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   const cx = viewportWidth / 2;
   const cy = viewportHeight / 2;
-  const minDim = Math.min(viewportWidth, viewportHeight);
 
   if (colorTheme === "kcal-red") {
-    // Nixie Lab: warm phosphor oscilloscope graticule grid + center ticks.
     const step = 48;
-    context.strokeStyle = "rgba(255, 146, 64, 0.08)";
+    context.strokeStyle = "rgba(255, 146, 64, 0.065)";
     context.lineWidth = 1;
     context.globalAlpha = 1;
     for (let x = cx % step; x < viewportWidth; x += step) {
@@ -66,20 +88,12 @@ function drawSkinBackdrop(
       context.lineTo(viewportWidth, y);
       context.stroke();
     }
-    context.strokeStyle = "rgba(255, 196, 107, 0.14)";
-    context.beginPath();
-    context.moveTo(cx, 0);
-    context.lineTo(cx, viewportHeight);
-    context.moveTo(0, cy);
-    context.lineTo(viewportWidth, cy);
-    context.stroke();
     return;
   }
 
   if (colorTheme === "ghost-blue") {
-    // Synthwave HUD: tactical cyan/magenta grid + faint horizon & corner brackets.
     const step = 56;
-    context.strokeStyle = "rgba(0, 240, 255, 0.065)";
+    context.strokeStyle = "rgba(0, 240, 255, 0.05)";
     context.lineWidth = 1;
     context.globalAlpha = 1;
     for (let x = cx % step; x < viewportWidth; x += step) {
@@ -94,58 +108,254 @@ function drawSkinBackdrop(
       context.lineTo(viewportWidth, y);
       context.stroke();
     }
-    context.strokeStyle = "rgba(255, 46, 147, 0.14)";
-    context.beginPath();
-    context.moveTo(0, Math.round(viewportHeight * 0.62));
-    context.lineTo(viewportWidth, Math.round(viewportHeight * 0.62));
-    context.stroke();
     return;
   }
 
   if (colorTheme === "light") {
-    // Studio Industrial: precision matte drafting dot-grid.
     const step = 32;
-    context.fillStyle = "rgba(24, 28, 34, 0.14)";
+    context.fillStyle = "rgba(24, 28, 34, 0.12)";
     context.globalAlpha = 1;
     for (let x = 16; x < viewportWidth; x += step) {
       for (let y = 16; y < viewportHeight; y += step) {
         context.beginPath();
-        context.arc(x, y, 0.9, 0, Math.PI * 2);
+        context.arc(x, y, 0.85, 0, Math.PI * 2);
         context.fill();
       }
     }
     return;
   }
 
-  // Observatory (default "dark"): concentric astrolabe rings, meridian crosshairs, and deterministic stars.
-  context.strokeStyle = "rgba(229, 185, 92, 0.07)";
-  context.lineWidth = 1;
+  // Observatory / Dark Radar stars
+  context.fillStyle = "rgba(216, 232, 255, 0.15)";
   context.globalAlpha = 1;
-  [0.22, 0.36, 0.5].forEach((factor) => {
-    const r = Math.max(40, minDim * factor);
-    context.beginPath();
-    context.arc(cx, cy, r, 0, Math.PI * 2);
-    context.stroke();
-  });
-  context.strokeStyle = "rgba(116, 168, 232, 0.06)";
-  context.beginPath();
-  context.moveTo(cx, 0);
-  context.lineTo(cx, viewportHeight);
-  context.moveTo(0, cy);
-  context.lineTo(viewportWidth, cy);
-  context.stroke();
-
-  context.fillStyle = "rgba(216, 232, 255, 0.16)";
   for (let i = 0; i < 28; i += 1) {
-    const sx = ((i * 197 + 43) % 997) / 997 * viewportWidth;
-    const sy = ((i * 313 + 71) % 991) / 991 * viewportHeight;
+    const sx = (((i * 197 + 43) % 997) / 997) * viewportWidth;
+    const sy = (((i * 313 + 71) % 991) / 991) * viewportHeight;
     context.beginPath();
-    context.arc(sx, sy, i % 4 === 0 ? 1.3 : 0.85, 0, Math.PI * 2);
+    context.arc(sx, sy, i % 4 === 0 ? 1.2 : 0.8, 0, Math.PI * 2);
     context.fill();
   }
 }
 
-function BubbleMap({
+/**
+ * Draws the concentric world-space orbital radar rings, compass ticks, meridian crosshairs,
+ * and central Token Core diamond emblem.
+ */
+function drawOrbitalRadarGrid(
+  context,
+  cx,
+  cy,
+  radii,
+  colorTheme,
+  tokenSymbol,
+  hasCenterNode,
+) {
+  if (!radii) return;
+  const isLight = colorTheme === "light";
+  const ringStroke =
+    colorTheme === "kcal-red"
+      ? "rgba(255, 146, 64, 0.2)"
+      : colorTheme === "ghost-blue"
+        ? "rgba(0, 240, 255, 0.18)"
+        : isLight
+          ? "rgba(40, 75, 99, 0.18)"
+          : "rgba(56, 217, 232, 0.18)";
+  const accentRingStroke =
+    colorTheme === "kcal-red"
+      ? "rgba(255, 208, 107, 0.28)"
+      : colorTheme === "ghost-blue"
+        ? "rgba(255, 46, 147, 0.24)"
+        : isLight
+          ? "rgba(232, 76, 30, 0.22)"
+          : "rgba(124, 108, 246, 0.25)";
+  const coreAccent =
+    colorTheme === "kcal-red"
+      ? "#ff8c24"
+      : colorTheme === "ghost-blue"
+        ? "#00f0ff"
+        : isLight
+          ? "#e84c1e"
+          : "#38d9e8";
+
+  // Meridian crosshairs
+  const crossLen = radii.compassRadius + 18;
+  context.beginPath();
+  context.moveTo(cx - crossLen, cy);
+  context.lineTo(cx + crossLen, cy);
+  context.moveTo(cx, cy - crossLen);
+  context.lineTo(cx, cy + crossLen);
+  context.strokeStyle = ringStroke;
+  context.lineWidth = 1;
+  context.globalAlpha = 0.65;
+  context.stroke();
+
+  // Concentric orbital rings
+  const ringList = [radii.rInner, radii.rMid, radii.rOuter];
+  for (let band = 1; band < (radii.outerRingBands || 1); band += 1) {
+    ringList.push(radii.rOuter + band * 44);
+  }
+
+  ringList.forEach((radius, idx) => {
+    context.beginPath();
+    context.arc(cx, cy, radius, 0, Math.PI * 2);
+    context.strokeStyle = idx === 0 ? accentRingStroke : ringStroke;
+    context.lineWidth = idx === 0 ? 1.35 : 1;
+    context.globalAlpha = idx === 0 ? 0.9 : 0.72;
+    if (idx >= 1) {
+      context.setLineDash?.([4, 6]);
+    }
+    context.stroke();
+    context.setLineDash?.([]);
+  });
+
+  // Outer compass degree ring + radial ticks every 10deg
+  const compassR = radii.compassRadius;
+  context.beginPath();
+  context.arc(cx, cy, compassR, 0, Math.PI * 2);
+  context.strokeStyle = ringStroke;
+  context.lineWidth = 1;
+  context.globalAlpha = 0.52;
+  context.stroke();
+
+  context.beginPath();
+  for (let deg = 0; deg < 360; deg += 10) {
+    const rad = (deg * Math.PI) / 180;
+    const isCardinal = deg % 90 === 0;
+    const isMajor = deg % 30 === 0;
+    const tickLen = isCardinal ? 12 : isMajor ? 7 : 3.5;
+    context.moveTo(cx + Math.cos(rad) * compassR, cy + Math.sin(rad) * compassR);
+    context.lineTo(
+      cx + Math.cos(rad) * (compassR - tickLen),
+      cy + Math.sin(rad) * (compassR - tickLen),
+    );
+  }
+  context.strokeStyle = ringStroke;
+  context.lineWidth = 1;
+  context.globalAlpha = 0.68;
+  context.stroke();
+
+  // Cardinal degree readouts (0deg, 90deg, 180deg, 270deg)
+  context.fillStyle = isLight ? "rgba(24,28,34,0.48)" : "rgba(182, 212, 245, 0.45)";
+  context.font = "600 9.5px Inter, system-ui, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.globalAlpha = 0.85;
+  context.fillText("0°", cx + compassR + 14, cy);
+  context.fillText("90°", cx, cy + compassR + 12);
+  context.fillText("180°", cx - compassR - 18, cy);
+  context.fillText("270°", cx, cy - compassR - 12);
+
+  // Central Token Core Diamond Emblem (when no searchRoot occupies center)
+  if (!hasCenterNode) {
+    tracePolygonPath(context, cx, cy, 34, 4, 0);
+    context.fillStyle = coreAccent;
+    context.globalAlpha = isLight ? 0.08 : 0.1;
+    context.fill();
+
+    tracePolygonPath(context, cx, cy, 24, 4, 0);
+    context.fillStyle = isLight ? "rgba(250, 249, 245, 0.9)" : "rgba(10, 16, 36, 0.88)";
+    context.globalAlpha = 0.92;
+    context.fill();
+    context.strokeStyle = coreAccent;
+    context.lineWidth = 1.6;
+    context.globalAlpha = 0.88;
+    context.stroke();
+
+    tracePolygonPath(context, cx, cy, 14, 4, 0);
+    context.strokeStyle = coreAccent;
+    context.lineWidth = 1;
+    context.globalAlpha = 0.45;
+    context.stroke();
+
+    context.fillStyle = isLight ? "#14171c" : "#e8f6ff";
+    context.font = "700 9px Inter, system-ui, sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.globalAlpha = 0.92;
+    context.fillText(`${String(tokenSymbol || "SOUL").slice(0, 6)}`, cx, cy - 2);
+    context.fillStyle = coreAccent;
+    context.font = "600 7.5px Inter, system-ui, sans-serif";
+    context.fillText("CORE", cx, cy + 8);
+  }
+
+  context.globalAlpha = 1;
+}
+
+function drawOrbitalLinkArc(
+  context,
+  link,
+  centerX,
+  centerY,
+  isPathLayout,
+  strokeColor,
+  lineWidth,
+  alpha,
+  showArrow,
+) {
+  const sx = link.source.x;
+  const sy = link.source.y;
+  const tx = link.target.x;
+  const ty = link.target.y;
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 2) return;
+
+  const mx = (sx + tx) / 2;
+  const my = (sy + ty) / 2;
+
+  let ctrlX = mx;
+  let ctrlY;
+  if (isPathLayout) {
+    ctrlY = my - Math.min(36, Math.abs(dx) * 0.14);
+  } else {
+    // Curve gently toward/around radar center for clean orbital sweeps
+    const vx = centerX - mx;
+    const vy = centerY - my;
+    const vLen = Math.hypot(vx, vy) || 1;
+    const pull = Math.min(52, dist * 0.2);
+    ctrlX = mx + (vx / vLen) * pull;
+    ctrlY = my + (vy / vLen) * pull;
+  }
+
+  context.beginPath();
+  context.moveTo(sx, sy);
+  if (typeof context.quadraticCurveTo === "function") {
+    context.quadraticCurveTo(ctrlX, ctrlY, tx, ty);
+  } else {
+    context.lineTo(tx, ty);
+  }
+  context.strokeStyle = strokeColor;
+  context.lineWidth = lineWidth;
+  context.globalAlpha = alpha;
+  context.stroke();
+
+  if (showArrow) {
+    const tangentX = tx - ctrlX;
+    const tangentY = ty - ctrlY;
+    const angle = Math.atan2(tangentY, tangentX);
+    const targetOffset = (link.target.orbitalHitRadius || 10) + 4;
+    const tipX = tx - Math.cos(angle) * targetOffset;
+    const tipY = ty - Math.sin(angle) * targetOffset;
+    const headLen = 6.5;
+    context.beginPath();
+    context.moveTo(tipX, tipY);
+    context.lineTo(
+      tipX - headLen * Math.cos(angle - Math.PI / 6),
+      tipY - headLen * Math.sin(angle - Math.PI / 6),
+    );
+    context.lineTo(
+      tipX - headLen * Math.cos(angle + Math.PI / 6),
+      tipY - headLen * Math.sin(angle + Math.PI / 6),
+    );
+    context.closePath?.();
+    context.fillStyle = strokeColor;
+    context.globalAlpha = Math.min(1, alpha + 0.08);
+    context.fill();
+  }
+}
+
+function DesktopOrbitalRadarMap({
   nodes,
   links,
   onNodeClick,
@@ -163,6 +373,7 @@ function BubbleMap({
   tracePathHighlights = [],
   moverNodeIds = [],
   watchlistedNodeIds = [],
+  tokenSymbol = "SOUL",
   onReady,
 }) {
   const holderPalette = getHolderPalette(colorTheme);
@@ -177,9 +388,12 @@ function BubbleMap({
     linkWidthActive,
     linkWidthBase,
   } = graphThemeStyle;
-  const bubbleLabelColor = colorTheme === "light" ? "#14171c" : "white";
-  const bubblePctColor =
-    colorTheme === "light" ? "rgba(20,23,28,0.72)" : "rgba(255,255,255,0.7)";
+  const labelColor = colorTheme === "light" ? "#14171c" : "#eef6ff";
+  const pctColor =
+    colorTheme === "light" ? "rgba(20,23,28,0.72)" : "rgba(196,220,248,0.78)";
+  const interiorBg =
+    colorTheme === "light" ? "rgba(250, 249, 245, 0.9)" : "rgba(9, 14, 32, 0.84)";
+
   const canvasRef = useRef(null);
   const boundsRef = useRef(null);
   const transformRef = useRef(d3.zoomIdentity);
@@ -216,6 +430,7 @@ function BubbleMap({
     moverNodeIds,
     watchlistedNodeIds,
     currentSupply,
+    tokenSymbol,
     onNodeClick,
     onNodeDoubleClick,
     onNodeHover,
@@ -251,14 +466,17 @@ function BubbleMap({
     );
   }, []);
 
-  const schedulePanHintUpdate = useCallback((nextBounds = boundsRef.current) => {
-    pendingBoundsRef.current = nextBounds;
-    if (panHintFrameRef.current !== null) return;
-    panHintFrameRef.current = window.requestAnimationFrame(() => {
-      panHintFrameRef.current = null;
-      updatePanHints(pendingBoundsRef.current);
-    });
-  }, [updatePanHints]);
+  const schedulePanHintUpdate = useCallback(
+    (nextBounds = boundsRef.current) => {
+      pendingBoundsRef.current = nextBounds;
+      if (panHintFrameRef.current !== null) return;
+      panHintFrameRef.current = window.requestAnimationFrame(() => {
+        panHintFrameRef.current = null;
+        updatePanHints(pendingBoundsRef.current);
+      });
+    },
+    [updatePanHints],
+  );
 
   const scheduleRedraw = useCallback(() => {
     if (renderFrameRef.current !== null) return;
@@ -456,6 +674,8 @@ function BubbleMap({
 
     const width = canvas.clientWidth || 900;
     const height = canvas.clientHeight || 650;
+    const centerX = width / 2;
+    const centerY = height / 2;
     viewportRef.current = {
       ...viewportRef.current,
       width,
@@ -476,8 +696,6 @@ function BubbleMap({
       Number.isFinite(Number(node.visualValue))
         ? Number(node.visualValue)
         : Number(node.value) || 0;
-    const maxValue = d3.max(nodes, getRenderValue);
-    const radiusScale = d3.scaleSqrt().domain([0, maxValue]).range([7, 68]);
     const simNodes = nodes.map((node) => ({ ...node }));
     const nodeIndex = new Map(simNodes.map((node) => [node.id, node]));
     const simLinks = links
@@ -495,6 +713,15 @@ function BubbleMap({
       layoutMode === "path" &&
       simNodes.every((node) => Number.isFinite(Number(node.tracePathIndex)));
     let pathStep = 0;
+
+    // Assign orbital geometry & shapes (and keep shapes for path mode)
+    const orbitalRadii = assignOrbitalTargets(
+      simNodes,
+      width,
+      height,
+      getRenderValue,
+    );
+    const hasSearchRootCenter = simNodes.some((node) => Boolean(node.isSearchRoot));
 
     if (isPathLayout) {
       const maxPathIndex =
@@ -536,6 +763,12 @@ function BubbleMap({
             laneCandidates.length
           : Number(node.tracePathLane) || 0;
         const pathIndex = Number(node.tracePathIndex) || 0;
+        const { shape } = classifyOrbitalNode(node);
+        node.orbitalShape = shape;
+        node.orbitalHitRadius = Math.max(
+          11,
+          Math.min(20, node.orbitalHitRadius || 14),
+        );
         node.desiredX = routeStartX + pathIndex * pathStep;
         node.desiredY =
           pathIndex === 0 || pathIndex === maxPathIndex
@@ -553,21 +786,22 @@ function BubbleMap({
     );
     const resolvedAlphaDecay = physicsMode === "detailed" ? 0.032 : 0.04;
     const resolvedPrewarmTicks = getLayoutPrewarmTicks(resolvedAlphaDecay);
-    const chargeMultiplier = isPathLayout
-      ? 0.25
+    const chargeStrength = isPathLayout
+      ? -12
       : physicsMode === "fast"
-        ? 4.3
+        ? -26
         : physicsMode === "detailed"
-          ? 6.2
-          : 5.5;
+          ? -44
+          : -34;
     const linkStrength = isPathLayout
       ? 0.95
       : physicsMode === "fast"
-        ? 0.2
+        ? 0.06
         : physicsMode === "detailed"
-          ? 0.32
-          : 0.25;
+          ? 0.14
+          : 0.1;
     const collisionIterations = physicsMode === "detailed" ? 2 : 1;
+
     const simulation = d3
       .forceSimulation(simNodes)
       .alpha(PREWARM_START_ALPHA)
@@ -581,9 +815,11 @@ function BubbleMap({
           .distance((link) =>
             isPathLayout
               ? Math.max(54, pathStep * 0.8)
-              : radiusScale(getRenderValue(link.source)) +
-                radiusScale(getRenderValue(link.target)) +
-                18,
+              : Math.max(
+                  48,
+                  Math.abs((link.source.orbitRadius || 0) - (link.target.orbitRadius || 0)) +
+                    44,
+                ),
           )
           .strength(linkStrength),
       )
@@ -591,32 +827,46 @@ function BubbleMap({
         "charge",
         d3
           .forceManyBody()
-          .strength(
-            (node) => -radiusScale(getRenderValue(node)) * chargeMultiplier,
+          .strength((node) =>
+            isPathLayout
+              ? -(node.orbitalHitRadius || 10) * 0.5
+              : chargeStrength - (node.orbitalRing === 0 ? 32 : 0),
           ),
       )
       .force(
-        "center",
-        isPathLayout ? null : d3.forceCenter(width / 2, height / 2),
+        "radial",
+        isPathLayout
+          ? null
+          : d3
+              .forceRadial(
+                (node) => node.orbitRadius ?? orbitalRadii.rOuter,
+                centerX,
+                centerY,
+              )
+              .strength((node) => (node.isSearchRoot ? 1 : 0.88)),
       )
       .force(
         "x",
         isPathLayout
-          ? d3.forceX((node) => node.desiredX ?? width / 2).strength(0.9)
-          : d3.forceX(width / 2).strength(0.035),
+          ? d3.forceX((node) => node.desiredX ?? centerX).strength(0.9)
+          : null,
       )
       .force(
         "y",
         isPathLayout
-          ? d3.forceY((node) => node.desiredY ?? height / 2).strength(0.78)
-          : d3.forceY(height / 2).strength(0.035),
+          ? d3.forceY((node) => node.desiredY ?? centerY).strength(0.78)
+          : null,
       )
       .force(
         "collision",
         d3
           .forceCollide()
-          .radius((node) => radiusScale(getRenderValue(node)) + 3)
-          .strength(0.5)
+          .radius(
+            (node) =>
+              (node.orbitalHitRadius || 8) +
+              (node.orbitalRing === 0 ? 18 : node.orbitalRing === 1 ? 10 : 5),
+          )
+          .strength(0.85)
           .iterations(collisionIterations),
       );
 
@@ -638,23 +888,11 @@ function BubbleMap({
     canvas.__graphData = {
       nodes: simNodes,
       linkIndex,
-      radiusScale: (node) => radiusScale(getRenderValue(node)),
+      radiusScale: (node) => Math.max(8, node?.orbitalHitRadius || 10),
     };
 
-    const labelThreshold =
-      labelDensityMode === "minimal"
-        ? 30
-        : labelDensityMode === "detailed"
-          ? 18
-          : 22;
-    const percentageThreshold =
-      labelDensityMode === "minimal"
-        ? 42
-        : labelDensityMode === "detailed"
-          ? 30
-          : 36;
     const graphStartedAt = performance.now();
-    const defaultGlowOpacity = graphThemeStyle.baseGlowOpacity ?? 0.08;
+    const defaultGlowOpacity = graphThemeStyle.baseGlowOpacity ?? 0.14;
 
     const getRevealProgress = (startAt, duration, now) =>
       prefersReducedMotion
@@ -693,7 +931,22 @@ function BubbleMap({
       );
 
       const props = latestPropsRef.current;
-      const activeNodeId = props.selectedNodeId || props.hoveredNodeId || props.focusedNodeId;
+
+      // World-space concentric radar rings & compass markings
+      if (!isPathLayout) {
+        drawOrbitalRadarGrid(
+          context,
+          centerX,
+          centerY,
+          orbitalRadii,
+          colorTheme,
+          props.tokenSymbol,
+          hasSearchRootCenter,
+        );
+      }
+
+      const activeNodeId =
+        props.selectedNodeId || props.hoveredNodeId || props.focusedNodeId;
       const isHoverMode = !props.selectedNodeId && Boolean(activeNodeId);
       const shouldHideUnrelatedNodes =
         Boolean(props.selectedNodeId) && !props.preserveUnconnectedNodes;
@@ -755,10 +1008,12 @@ function BubbleMap({
         ? 0.5
         : (Math.sin(performance.now() / 420) + 1) / 2;
 
+      // 1. Curved luminous Bezier transfer arcs + arrowheads
       simLinks.forEach((link, index) => {
         const sourceId = link.source.id;
         const targetId = link.target.id;
-        const connected = sourceId === activeNodeId || targetId === activeNodeId;
+        const connected =
+          sourceId === activeNodeId || targetId === activeNodeId;
         if (shouldHideUnrelatedNodes && !connected) {
           return;
         }
@@ -777,34 +1032,43 @@ function BubbleMap({
         );
         if (reveal <= 0) return;
 
-        context.beginPath();
-        context.moveTo(link.source.x, link.source.y);
-        context.lineTo(link.target.x, link.target.y);
-        context.strokeStyle = traceColor
+        const strokeColor = traceColor
           ? traceColor
           : isTraced
             ? linkActive
             : connected
               ? linkActive
               : linkBase;
-        context.lineWidth = isTraced
-          ? Math.max(linkWidthActive ?? 2, 2.4)
+        const lineWidth = isTraced
+          ? Math.max(linkWidthActive ?? 2.2, 2.5)
           : connected
-            ? (linkWidthActive ?? 2)
-            : (linkWidthBase ?? 1);
-        context.globalAlpha = reveal * (hasTrace && !isTraced ? 0.08 : 1);
+            ? (linkWidthActive ?? 2.2)
+            : (linkWidthBase ?? 1.1);
+        let alpha = reveal * (hasTrace && !isTraced ? 0.08 : 1);
         if (isHoverMode && !connected) {
-          context.globalAlpha *= 0.2;
+          alpha *= 0.2;
         }
-        context.stroke();
+
+        drawOrbitalLinkArc(
+          context,
+          link,
+          centerX,
+          centerY,
+          isPathLayout,
+          strokeColor,
+          lineWidth,
+          alpha,
+          Boolean(connected || isTraced),
+        );
       });
 
+      // 2. Tactical geometric wallet nodes (Hex / Diamond / Octagon / Spark — zero circles)
       simNodes.forEach((node) => {
         const nodeId = String(node.id || "").trim();
         const isConnected = connectedNodeIds.has(nodeId);
         if (shouldHideUnrelatedNodes && !isConnected) return;
 
-        const radius = radiusScale(getRenderValue(node));
+        const radius = node.orbitalHitRadius || 10;
         const traceColor = traceNodeColorMap.get(nodeId);
         const isTraced = traceNodeSet.has(nodeId) || Boolean(traceColor);
         const revealOrder = revealOrderById.get(node.id) ?? 0;
@@ -826,56 +1090,52 @@ function BubbleMap({
         );
         let nodeOpacity = 1;
         if (hasTrace && !isTraced) nodeOpacity = 0.24;
-        if (isHoverMode && !isConnected) nodeOpacity = Math.min(nodeOpacity, 0.42);
-        if (props.selectedNodeId && props.preserveUnconnectedNodes && !isConnected) {
+        if (isHoverMode && !isConnected) {
+          nodeOpacity = Math.min(nodeOpacity, 0.42);
+        }
+        if (
+          props.selectedNodeId &&
+          props.preserveUnconnectedNodes &&
+          !isConnected
+        ) {
           nodeOpacity = 0.42;
         }
-        context.globalAlpha = nodeOpacity * nodeReveal;
 
-        const fillColor = holderPalette[node.type] || "#74b9ff";
-        context.beginPath();
-        context.arc(node.x, node.y, radius + 8, 0, Math.PI * 2);
+        const fillColor = holderPalette[node.type] || "#38d9e8";
+        const displayRadius = prefersReducedMotion
+          ? radius
+          : radius * 0.76 + (radius - radius * 0.76) * nodeReveal;
+
+        // Soft polygonal aura halo
+        traceNodeShape(context, node, displayRadius + 7);
         context.fillStyle = fillColor;
-        context.globalAlpha *= defaultGlowOpacity;
+        context.globalAlpha = nodeOpacity * nodeReveal * defaultGlowOpacity;
         context.fill();
-        context.globalAlpha = nodeOpacity * nodeReveal;
 
         if (node.isSearchRoot) {
-          context.beginPath();
-          context.arc(node.x, node.y, radius + 14, 0, Math.PI * 2);
+          traceNodeShape(context, node, displayRadius + 11);
           context.strokeStyle = "#ffe08a";
-          context.lineWidth = 2.8;
-          context.globalAlpha *= 0.95;
+          context.lineWidth = 2.4;
+          context.globalAlpha = nodeOpacity * nodeReveal * 0.95;
           context.stroke();
-          context.globalAlpha = nodeOpacity * nodeReveal;
         }
 
         if (moverNodeSet.has(nodeId)) {
-          context.beginPath();
-          context.arc(
-            node.x,
-            node.y,
-            radius + 5 + pulsePhase * 5,
-            0,
-            Math.PI * 2,
-          );
+          traceNodeShape(context, node, displayRadius + 4 + pulsePhase * 4.5);
           context.strokeStyle = graphThemeStyle.moverPulseColor || "#22d3ee";
           context.lineWidth = 1.6;
           context.globalAlpha =
             nodeOpacity * nodeReveal * (0.28 + (1 - pulsePhase) * 0.42);
           context.stroke();
-          context.globalAlpha = nodeOpacity * nodeReveal;
         }
 
         if (watchlistedNodeSet.has(nodeId)) {
-          context.beginPath();
-          context.arc(node.x, node.y, radius + 4.5, 0, Math.PI * 2);
+          traceNodeShape(context, node, displayRadius + 4);
           context.strokeStyle =
             graphThemeStyle.watchlistRingColor || "#f4b441";
-          context.lineWidth = 2.2;
+          context.lineWidth = 2;
           context.globalAlpha = nodeOpacity * nodeReveal * 0.92;
           context.stroke();
-          context.globalAlpha = nodeOpacity * nodeReveal;
         }
 
         const active = nodeId === activeNodeId;
@@ -883,125 +1143,131 @@ function BubbleMap({
           ? active
             ? selectedFillOpacity
             : fadedFillOpacity
-          : 0.72;
-        const displayRadius = prefersReducedMotion
-          ? radius
-          : radius * 0.76 + (radius - radius * 0.76) * nodeReveal;
-        context.beginPath();
-        context.arc(node.x, node.y, displayRadius, 0, Math.PI * 2);
-        context.fillStyle = fillColor;
+          : node.orbitalRing === 0
+            ? 0.86
+            : 0.74;
+
+        // Dark tactical body fill
+        traceNodeShape(context, node, displayRadius);
+        context.fillStyle = interiorBg;
         context.globalAlpha = nodeOpacity * nodeReveal * fillOpacity;
         context.fill();
 
+        // Colored tint fill
+        traceNodeShape(context, node, displayRadius);
+        context.fillStyle = fillColor;
+        context.globalAlpha =
+          nodeOpacity * nodeReveal * fillOpacity * (node.orbitalRing === 2 ? 0.72 : 0.36);
+        context.fill();
+
+        // Crisp neon border
         const strokeColor = traceColor
           ? traceColor
           : active && (props.hoveredNodeId || props.focusedNodeId)
-            ? (graphThemeStyle.hoverStroke ?? "rgba(255,255,255,0.55)")
+            ? (graphThemeStyle.hoverStroke ?? "rgba(255,255,255,0.75)")
             : node.isSearchRoot
               ? "#fff3bf"
               : colorTheme === "light" && !active
-                ? "rgba(28, 32, 38, 0.38)"
+                ? "rgba(28, 32, 38, 0.56)"
                 : fillColor;
         const strokeWidth = active
-          ? selectedStrokeWidth
+          ? Math.max(selectedStrokeWidth, 2.4)
           : isTraced
-            ? Math.max(node.isSearchRoot ? 3.2 : 1.5, 2.8)
+            ? Math.max(node.isSearchRoot ? 3 : 1.5, 2.4)
             : node.isSearchRoot
-              ? 3.2
-              : defaultStrokeWidth;
-        context.beginPath();
-        context.arc(node.x, node.y, displayRadius, 0, Math.PI * 2);
+              ? 2.8
+              : Math.max(defaultStrokeWidth, 1.5);
+        traceNodeShape(context, node, displayRadius);
         context.strokeStyle = strokeColor;
         context.lineWidth = strokeWidth;
-        context.globalAlpha =
-          nodeOpacity *
-          nodeReveal *
-          (prefersReducedMotion ? (node.isSearchRoot ? 1 : 0.85) : 0.85);
+        context.globalAlpha = nodeOpacity * nodeReveal * 0.95;
         context.stroke();
 
-        // Nixie Lab: warm inner filament ring inside major/dominant whale cathodes.
-        if (
-          colorTheme === "kcal-red" &&
-          (node.type === "dominant" || node.type === "major") &&
-          displayRadius > 10
-        ) {
-          context.beginPath();
-          context.arc(node.x, node.y, displayRadius * 0.62, 0, Math.PI * 2);
-          context.strokeStyle = "#fff1c2";
-          context.lineWidth = 1.25;
-          context.globalAlpha = nodeOpacity * nodeReveal * 0.52;
+        // Inner tactical facet on inner & whale ring nodes
+        if (displayRadius >= 11 && node.orbitalShape !== "spark") {
+          traceNodeShape(context, node, displayRadius * 0.58);
+          context.strokeStyle =
+            colorTheme === "kcal-red" ? "#fff1c2" : strokeColor;
+          context.lineWidth = 1;
+          context.globalAlpha = nodeOpacity * nodeReveal * 0.45;
           context.stroke();
         }
 
-        // Synthwave HUD: outer cyan reticle ring with 4 cardinal tick marks on active node.
-        if (colorTheme === "ghost-blue" && active) {
-          const reticleRadius = displayRadius + 7;
+        // 4-corner targeting reticle brackets on active node
+        if (active) {
+          const box = displayRadius + 7;
+          const arm = Math.max(4, Math.min(8, box * 0.32));
           context.beginPath();
-          context.arc(node.x, node.y, reticleRadius, 0, Math.PI * 2);
-          context.moveTo(node.x - reticleRadius - 4, node.y);
-          context.lineTo(node.x - reticleRadius + 2, node.y);
-          context.moveTo(node.x + reticleRadius - 2, node.y);
-          context.lineTo(node.x + reticleRadius + 4, node.y);
-          context.moveTo(node.x, node.y - reticleRadius - 4);
-          context.lineTo(node.x, node.y - reticleRadius + 2);
-          context.moveTo(node.x, node.y + reticleRadius - 2);
-          context.lineTo(node.x, node.y + reticleRadius + 4);
-          context.strokeStyle = "#00f0ff";
-          context.lineWidth = 1.5;
-          context.globalAlpha = nodeOpacity * nodeReveal * 0.88;
+          // Top-left
+          context.moveTo(node.x - box, node.y - box + arm);
+          context.lineTo(node.x - box, node.y - box);
+          context.lineTo(node.x - box + arm, node.y - box);
+          // Top-right
+          context.moveTo(node.x + box - arm, node.y - box);
+          context.lineTo(node.x + box, node.y - box);
+          context.lineTo(node.x + box, node.y - box + arm);
+          // Bottom-right
+          context.moveTo(node.x + box, node.y + box - arm);
+          context.lineTo(node.x + box, node.y + box);
+          context.lineTo(node.x + box - arm, node.y + box);
+          // Bottom-left
+          context.moveTo(node.x - box + arm, node.y + box);
+          context.lineTo(node.x - box, node.y + box);
+          context.lineTo(node.x - box, node.y + box - arm);
+          context.strokeStyle =
+            colorTheme === "kcal-red"
+              ? "#ffd06b"
+              : colorTheme === "light"
+                ? "#e84c1e"
+                : "#00f0ff";
+          context.lineWidth = 1.7;
+          context.globalAlpha = nodeOpacity * nodeReveal * 0.95;
           context.stroke();
         }
 
-        const showLabel = radius > labelThreshold;
-        const showPercentage = radius > percentageThreshold;
-        const identity =
-          showLabel && labelReveal > 0 ? resolveWalletIdentity(node) : null;
-        if (
-          identity?.roleShort &&
-          showLabel &&
-          showPercentage &&
-          radius >= 38 &&
-          labelReveal > 0
-        ) {
-          context.globalAlpha = nodeOpacity * labelReveal * 0.85;
-          context.fillStyle = bubblePctColor;
-          context.textAlign = "center";
-          context.textBaseline = "middle";
-          context.font = `700 ${Math.min(radius / 6.5, 9.5)}px Inter, system-ui, sans-serif`;
-          context.fillText(
-            identity.roleShort.toUpperCase(),
-            node.x,
-            node.y - 16,
-          );
-        }
-        if (showLabel && labelReveal > 0) {
-          context.globalAlpha = nodeOpacity * labelReveal;
-          context.fillStyle = bubbleLabelColor;
-          context.textAlign = "center";
-          context.textBaseline = "middle";
-          context.font = `600 ${Math.min(radius / 4.2, 13)}px Inter, system-ui, sans-serif`;
+        // External telemetry labels (never stuffed inside small bubbles)
+        const showTelemetry =
+          active ||
+          node.isSearchRoot ||
+          isTraced ||
+          (labelDensityMode === "minimal"
+            ? node.orbitalRing === 0 && (node.type === "dominant" || node.type === "major")
+            : labelDensityMode === "detailed"
+              ? node.orbitalRing <= 1
+              : node.orbitalRing === 0 ||
+                (node.orbitalRing === 1 && node.type === "large"));
+
+        if (showTelemetry && labelReveal > 0) {
+          const identity =
+            node.orbitalIdentity || resolveWalletIdentity(node);
           const rawLabel =
             identity?.primaryName || String(node?.label || "");
-          const label =
-            rawLabel.length > 13 ? `${rawLabel.slice(0, 11)}…` : rawLabel;
-          context.fillText(
-            label,
-            node.x,
-            node.y + (showPercentage ? -4 : 0),
-          );
-        }
-        if (showPercentage && labelReveal > 0) {
+          const cleanLabel =
+            rawLabel.length > 14 ? `${rawLabel.slice(0, 12)}…` : rawLabel;
           const parsedValue = Number(node?.value);
           const share =
             Number.isFinite(props.currentSupply) && props.currentSupply > 0
               ? `${(((Number.isFinite(parsedValue) ? parsedValue : 0) / props.currentSupply) * 100).toFixed(2)}%`
               : `${(Number.isFinite(Number(node?.pct)) ? Number(node.pct) : 0).toFixed(2)}%`;
-          context.globalAlpha = nodeOpacity * labelReveal;
-          context.fillStyle = bubblePctColor;
+
+          const labelY = node.y + displayRadius + 11;
           context.textAlign = "center";
           context.textBaseline = "middle";
-          context.font = `400 ${Math.min(radius / 5.5, 11)}px Inter, system-ui, sans-serif`;
-          context.fillText(share, node.x, node.y + (showLabel ? 10 : 0));
+          context.globalAlpha = nodeOpacity * labelReveal;
+          context.fillStyle = labelColor;
+          context.font = `${node.orbitalRing <= 0 || active ? 600 : 500} ${node.orbitalRing <= 0 ? 11 : 10}px Inter, system-ui, sans-serif`;
+          context.fillText(cleanLabel, node.x, labelY);
+
+          if (
+            active ||
+            node.isSearchRoot ||
+            node.orbitalRing <= 0 ||
+            labelDensityMode === "detailed"
+          ) {
+            context.fillStyle = pctColor;
+            context.font = "500 9.5px Inter, system-ui, sans-serif";
+            context.fillText(share, node.x, labelY + 12);
+          }
         }
       });
       context.globalAlpha = 1;
@@ -1018,24 +1284,41 @@ function BubbleMap({
     };
     redrawRef.current = drawGraph;
 
-    const computeBounds = () => ({
-      minX: d3.min(
+    const computeBounds = () => {
+      const nodeMinX = d3.min(
         simNodes,
-        (node) => (node.x ?? width / 2) - (radiusScale(getRenderValue(node)) + 10),
-      ),
-      maxX: d3.max(
+        (node) => (node.x ?? centerX) - ((node.orbitalHitRadius || 10) + 34),
+      );
+      const nodeMaxX = d3.max(
         simNodes,
-        (node) => (node.x ?? width / 2) + (radiusScale(getRenderValue(node)) + 10),
-      ),
-      minY: d3.min(
+        (node) => (node.x ?? centerX) + ((node.orbitalHitRadius || 10) + 34),
+      );
+      const nodeMinY = d3.min(
         simNodes,
-        (node) => (node.y ?? height / 2) - (radiusScale(getRenderValue(node)) + 10),
-      ),
-      maxY: d3.max(
+        (node) => (node.y ?? centerY) - ((node.orbitalHitRadius || 10) + 28),
+      );
+      const nodeMaxY = d3.max(
         simNodes,
-        (node) => (node.y ?? height / 2) + (radiusScale(getRenderValue(node)) + 10),
-      ),
-    });
+        (node) => (node.y ?? centerY) + ((node.orbitalHitRadius || 10) + 38),
+      );
+
+      if (isPathLayout) {
+        return {
+          minX: nodeMinX,
+          maxX: nodeMaxX,
+          minY: nodeMinY,
+          maxY: nodeMaxY,
+        };
+      }
+
+      const ringEdge = (orbitalRadii?.compassRadius || 280) + 20;
+      return {
+        minX: Math.min(nodeMinX, centerX - ringEdge),
+        maxX: Math.max(nodeMaxX, centerX + ringEdge),
+        minY: Math.min(nodeMinY, centerY - ringEdge),
+        maxY: Math.max(nodeMaxY, centerY + ringEdge),
+      };
+    };
     boundsRef.current = computeBounds();
     schedulePanHintUpdate(boundsRef.current);
     drawGraph();
@@ -1087,17 +1370,18 @@ function BubbleMap({
     fadedFillOpacity,
     graphThemeStyle,
     holderPalette,
+    interiorBg,
+    labelColor,
     labelDensityMode,
     layoutMode,
-    links,
     linkActive,
     linkBase,
     linkWidthActive,
     linkWidthBase,
-    physicsMode,
+    links,
     nodes,
-    bubbleLabelColor,
-    bubblePctColor,
+    pctColor,
+    physicsMode,
     schedulePanHintUpdate,
     scheduleRedraw,
     selectedFillOpacity,
@@ -1118,6 +1402,7 @@ function BubbleMap({
     watchlistedNodeIds,
     colorTheme,
     currentSupply,
+    tokenSymbol,
     scheduleRedraw,
   ]);
 
@@ -1379,10 +1664,10 @@ function BubbleMap({
   }
 
   return (
-    <div className="bubble-map-shell">
+    <div className="bubble-map-shell orbital-radar-shell">
       <canvas
         ref={canvasRef}
-        className="bubble-map-canvas"
+        className="bubble-map-canvas orbital-radar-canvas"
         role="application"
         aria-label="Interactive wallet graph. Use arrow keys to move between wallets, Enter to select, and Escape to clear selection."
         tabIndex={0}
@@ -1428,6 +1713,13 @@ function BubbleMap({
       </div>
     </div>
   );
+}
+
+function BubbleMap(props) {
+  if (props.isMobileViewport) {
+    return <MobileTreemapMap {...props} />;
+  }
+  return <DesktopOrbitalRadarMap {...props} />;
 }
 
 export default React.memo(BubbleMap);

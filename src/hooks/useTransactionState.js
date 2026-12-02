@@ -3,6 +3,8 @@ import { useCallback, useMemo, useReducer } from "react";
 const initialState = {
   activeTransactionFilter: null,
   transactionDirFilter: "all",
+  transactionEventKindFilter: "all",
+  transactionIncludeGasFees: false,
   transactionCounterpartyFilter: "",
   transactionStartTime: "",
   transactionEndTime: "",
@@ -53,6 +55,8 @@ export default function useTransactionState() {
     () => ({
       setActiveTransactionFilter: setField("activeTransactionFilter"),
       setTransactionDirFilter: setField("transactionDirFilter"),
+      setTransactionEventKindFilter: setField("transactionEventKindFilter"),
+      setTransactionIncludeGasFees: setField("transactionIncludeGasFees"),
       setTransactionCounterpartyFilter: setField(
         "transactionCounterpartyFilter",
       ),

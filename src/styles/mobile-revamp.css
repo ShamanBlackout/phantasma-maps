@@ -45,7 +45,26 @@
 
   .bubble-map-shell,
   .bubble-map-shell canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
     touch-action: none;
+  }
+
+  .mobile-treemap-shell {
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y pinch-zoom;
+  }
+
+  .mobile-treemap-canvas {
+    width: 100%;
+    height: auto;
+    display: block;
   }
 
   /* Compact 2-row header */
@@ -369,6 +388,91 @@
     flex-shrink: 0;
   }
 
+  /* Compact non-blocking Selected Wallet mini-bar on mobile */
+  .mobile-selected-dock {
+    position: absolute;
+    left: 10px;
+    right: 62px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 14px;
+    border: 1px solid rgba(var(--accent-rgb), 0.42);
+    background: rgba(7, 12, 24, 0.92);
+    backdrop-filter: blur(14px);
+    color: #eef7ff;
+    box-shadow: 0 12px 28px rgba(2, 6, 16, 0.48);
+  }
+
+  .mobile-selected-dock-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .mobile-selected-dock-title {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12px;
+  }
+
+  .mobile-selected-dock-title strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-selected-dock-share {
+    font-size: 11px;
+    opacity: 0.78;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+
+  .mobile-selected-dock-close {
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: inherit;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .mobile-selected-dock-actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  .mobile-selected-dock-actions button {
+    flex: 1;
+    min-height: 30px;
+    padding: 4px 8px;
+    border-radius: 9px;
+    border: 1px solid rgba(var(--accent-rgb), 0.34);
+    background: rgba(var(--accent-rgb), 0.14);
+    color: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .map-selected-info {
+    touch-action: pan-y;
+    max-height: 76dvh;
+    overflow-y: auto;
+  }
+
   /* Slide-up StatsPanel Drawer + Scrim */
   .mobile-stats-scrim {
     display: block;
@@ -429,11 +533,17 @@
     box-shadow: 0 10px 24px rgba(24, 28, 34, 0.14);
   }
 
-  .app-root.theme-light .mobile-insights-dock-btn {
+  .app-root.theme-light .mobile-insights-dock-btn,
+  .app-root.theme-light .mobile-selected-dock {
     background: rgba(250, 247, 241, 0.94);
     border-color: rgba(24, 28, 34, 0.24);
     color: #181c22;
     box-shadow: 0 12px 28px rgba(24, 28, 34, 0.16);
+  }
+
+  .app-root.theme-light .mobile-selected-dock-close {
+    border-color: rgba(24, 28, 34, 0.2);
+    background: rgba(24, 28, 34, 0.06);
   }
 
   .app-root.theme-light .mobile-insights-dock-handle {
@@ -454,6 +564,60 @@
   .saturn-trade-banner-brand {
     padding: 2px 6px;
     font-size: 9px;
+  }
+
+  /* Responsive stacked cards for All Transactions table on mobile */
+  .transfers-table,
+  .transfers-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .transfers-table thead {
+    display: none;
+  }
+
+  .transfers-table tr.transactions-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    border-radius: 12px;
+    border: 1px solid rgba(var(--accent-rgb), 0.2);
+    background: rgba(11, 17, 36, 0.72);
+  }
+
+  .transfers-table tr.transactions-row td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0;
+    border: none;
+    text-align: right;
+    font-size: 12px;
+    white-space: normal;
+  }
+
+  .transfers-table tr.transactions-row td::before {
+    content: attr(data-label);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: rgba(173, 201, 230, 0.65);
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  .app-root.theme-light .transfers-table tr.transactions-row {
+    background: rgba(255, 253, 249, 0.94);
+    border-color: rgba(24, 28, 34, 0.16);
+  }
+
+  .app-root.theme-light .transfers-table tr.transactions-row td::before {
+    color: #5b6472;
   }
 }
 
