@@ -1809,3 +1809,50 @@ test("opens More tools overflow menu, dismisses on Escape, and closes when selec
     screen.getByRole("dialog", { name: /export presets/i }),
   ).toBeInTheDocument();
 });
+
+test("mobile wallet selection shows non-blocking quick bar instead of full-screen scrim until Details is opened", async () => {
+  const user = userEvent.setup();
+  window.matchMedia = createMatchMedia(true);
+  global.matchMedia = window.matchMedia;
+
+  const { container } = render(<App />);
+
+  const insightBar = await screen.findByRole("region", {
+    name: /live map insight/i,
+  });
+  await user.click(
+    within(insightBar).getByRole("button", { name: /inspect #1/i }),
+  );
+
+  // Non-blocking quick dock appears without a scrim or full bottom sheet
+  const quickDock = await screen.findByRole("region", {
+    name: /selected wallet quick bar/i,
+  });
+  expect(quickDock).toBeInTheDocument();
+  expect(container.querySelector(".map-sheet-scrim")).not.toBeInTheDocument();
+  expect(container.querySelector(".map-selected-info")).not.toBeInTheDocument();
+
+  // Clicking Details expands the full selected card & scrim
+  await user.click(within(quickDock).getByRole("button", { name: /^details$/i }));
+  expect(container.querySelector(".map-sheet-scrim")).toBeInTheDocument();
+  expect(container.querySelector(".map-selected-info")).toBeInTheDocument();
+
+  // Closing the expanded Details card returns to the non-blocking treemap + quick dock
+  await user.click(
+    within(container.querySelector(".map-selected-info")).getByRole("button", {
+      name: /close/i,
+    }),
+  );
+  expect(container.querySelector(".map-sheet-scrim")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("region", { name: /selected wallet quick bar/i }),
+  ).toBeInTheDocument();
+
+  // Clearing selection dismisses the quick bar completely
+  await user.click(
+    screen.getByRole("button", { name: /clear selected wallet/i }),
+  );
+  expect(
+    screen.queryByRole("region", { name: /selected wallet quick bar/i }),
+  ).not.toBeInTheDocument();
+});

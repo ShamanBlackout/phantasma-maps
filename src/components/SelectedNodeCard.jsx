@@ -56,6 +56,27 @@ function SelectedNodeCard({
       ? identity.systemLabel || identity.roleFull
       : "";
 
+  const activityList = Array.isArray(sparklineData) ? sparklineData : [];
+  const total30dTxs = activityList.reduce(
+    (sum, day) => sum + (Number(day?.txCount) || 0),
+    0,
+  );
+  const active30dDays = activityList.filter(
+    (day) => (Number(day?.txCount) || 0) > 0,
+  ).length;
+  const total30dVolume = activityList.reduce(
+    (sum, day) => sum + (Number(day?.volume) || 0),
+    0,
+  );
+  const hasNetFlowMetric = activityList.some((day) =>
+    Number.isFinite(Number(day?.netFlow)),
+  );
+  const total30dNetFlow = activityList.reduce(
+    (sum, day) => sum + (Number(day?.netFlow) || 0),
+    0,
+  );
+  const has30dActivity = total30dTxs > 0 || activityList.length > 0;
+
   return (
     <div className="map-selected-info is-active">
       <div className="map-selected-head">
@@ -212,39 +233,62 @@ function SelectedNodeCard({
         This wallet is shown in the context of the active token graph and
         current view filters.
       </div>
-      {isActivityLoading && sparklineData.length < 2 ? (
-        <div className="map-selected-sparkline is-loading">
-          <div className="map-selected-sparkline-header">
-            <span>Activity (30d)</span>
-          </div>
+      <div
+        className={`map-selected-sparkline ${isActivityLoading && !has30dActivity ? "is-loading" : ""}`}
+      >
+        <div className="map-selected-sparkline-header">
+          <span>Activity (30d)</span>
+        </div>
+        {isActivityLoading && !has30dActivity ? (
           <div className="map-selected-sparkline-loading-note">
             Loading activity timeline...
           </div>
-        </div>
-      ) : null}
-      {sparklineData.length >= 2 && (
-        <div className="map-selected-sparkline">
-          <div className="map-selected-sparkline-header">
-            <span>Activity (30d)</span>
+        ) : !has30dActivity ? (
+          <div className="map-selected-sparkline-empty">
+            No non-gas transfers in the last 30 days.
           </div>
-          <div className="map-selected-sparkline-metrics">
-            <div className="map-selected-sparkline-metric">
-              <span>Total txs</span>
-              <strong>
-                {sparklineData.reduce(
-                  (sum, day) => sum + (day.txCount || 0),
-                  0,
-                )}
-              </strong>
+        ) : (
+          <>
+            <div className="map-selected-sparkline-metrics">
+              <div className="map-selected-sparkline-metric">
+                <span>Total txs</span>
+                <strong>{total30dTxs.toLocaleString()}</strong>
+              </div>
+              <div className="map-selected-sparkline-metric">
+                <span>Active days</span>
+                <strong>{active30dDays}</strong>
+              </div>
+              <div className="map-selected-sparkline-metric">
+                <span>30d Vol</span>
+                <strong>{fmtTokenAmount(total30dVolume)}</strong>
+              </div>
+              <div className="map-selected-sparkline-metric">
+                <span>Net flow</span>
+                <strong
+                  className={
+                    hasNetFlowMetric
+                      ? total30dNetFlow > 0
+                        ? "is-positive"
+                        : total30dNetFlow < 0
+                          ? "is-negative"
+                          : ""
+                      : ""
+                  }
+                >
+                  {hasNetFlowMetric
+                    ? `${total30dNetFlow > 0 ? "+" : total30dNetFlow < 0 ? "-" : ""}${fmtTokenAmount(Math.abs(total30dNetFlow))}`
+                    : "—"}
+                </strong>
+              </div>
             </div>
-            <div className="map-selected-sparkline-metric">
-              <span>Active days</span>
-              <strong>{sparklineData.length}</strong>
-            </div>
-          </div>
-          <SparklineSvg data={sparklineData} height={52} />
-        </div>
-      )}
+            <SparklineSvg
+              data={activityList}
+              windowDays={30}
+              height={56}
+            />
+          </>
+        )}
+      </div>
       <div className="selected-node-actions">
         <div className="map-selected-actions-title">Actions</div>
         <div className="map-selected-connection-filter">

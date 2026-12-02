@@ -1,29 +1,58 @@
-import { useState, useMemo } from "react";
+import { useMemo, useState } from "react";
 
 const W = 200;
 
 function formatCompactVolume(value) {
-  return Number(value || 0).toLocaleString(undefined, {
-    maximumFractionDigits: 1,
+  const num = Number(value || 0);
+  const abs = Math.abs(num);
+  if (abs >= 1_000_000) return `${(num / 1_000_000).toFixed(2)}M`;
+  if (abs >= 1_000) return `${(num / 1_000).toFixed(1)}K`;
+  return num.toLocaleString(undefined, {
+    maximumFractionDigits: 2,
   });
 }
 
-function fillDateGaps(rawData) {
-  if (!rawData || rawData.length < 2) return rawData ?? [];
+function formatSignedCompactVolume(value) {
+  const num = Number(value || 0);
+  if (num > 0) return `+${formatCompactVolume(num)}`;
+  if (num < 0) return formatCompactVolume(num);
+  return "0";
+}
+
+export function fillDateGaps(rawData, windowDays = 30) {
+  if (!Array.isArray(rawData) || rawData.length === 0) return [];
+
   const sorted = [...rawData].sort((a, b) =>
-    String(a.date).localeCompare(String(b.date)),
+    String(a?.date || "").localeCompare(String(b?.date || "")),
   );
-  const first = new Date(sorted[0].date + "T00:00:00Z");
-  const last = new Date(sorted[sorted.length - 1].date + "T00:00:00Z");
-  const dayCount = Math.round((last - first) / 86400000) + 1;
-  if (dayCount > 366 || dayCount <= sorted.length) return sorted;
-  const byDate = new Map(sorted.map((p) => [p.date, p]));
+  const todayUtcDateStr = new Date().toISOString().slice(0, 10);
+  const maxItemDateStr = String(sorted[sorted.length - 1]?.date || "");
+  const anchorDateStr =
+    maxItemDateStr && maxItemDateStr > todayUtcDateStr
+      ? maxItemDateStr
+      : todayUtcDateStr;
+
+  const endDate = new Date(`${anchorDateStr}T00:00:00Z`);
+  if (Number.isNaN(endDate.getTime())) return sorted;
+
+  const span = Math.max(
+    2,
+    Math.min(366, Math.floor(Number(windowDays) || 30)),
+  );
+  const startMs = endDate.getTime() - (span - 1) * 86400000;
+  const byDate = new Map(sorted.map((p) => [String(p.date), p]));
   const filled = [];
-  for (let i = 0; i < dayCount; i++) {
-    const d = new Date(first.getTime() + i * 86400000);
+
+  for (let i = 0; i < span; i += 1) {
+    const d = new Date(startMs + i * 86400000);
     const dateStr = d.toISOString().slice(0, 10);
     filled.push(
-      byDate.get(dateStr) ?? { date: dateStr, txCount: 0, volume: 0 },
+      byDate.get(dateStr) ?? {
+        date: dateStr,
+        txCount: 0,
+        volume: 0,
+        netFlow: 0,
+      },
     );
   }
   return filled;
@@ -31,14 +60,18 @@ function fillDateGaps(rawData) {
 
 export default function SparklineSvg({
   data,
-  height = 52,
+  height = 56,
+  windowDays = 30,
   valueKey = "volume",
   scaleMode = "zeroMax",
 }) {
   const [hoverIndex, setHoverIndex] = useState(null);
-  const filled = useMemo(() => fillDateGaps(data), [data]);
+  const filled = useMemo(
+    () => fillDateGaps(data, windowDays),
+    [data, windowDays],
+  );
 
-  if (!filled || filled.length < 2) return null;
+  if (!filled || filled.length === 0) return null;
 
   const H = height;
   const TX_ZONE = 10;
@@ -78,19 +111,21 @@ export default function SparklineSvg({
   const hoverCoord = hoverIndex !== null ? coords[hoverIndex] : null;
   const tooltipLeftPct =
     hoverIndex !== null
-      ? Math.min(Math.max((hoverIndex / Math.max(n - 1, 1)) * 100, 8), 88)
+      ? Math.min(Math.max((hoverIndex / Math.max(n - 1, 1)) * 100, 10), 86)
       : 0;
+  const hasPointNetFlow =
+    hoverPoint && Number.isFinite(Number(hoverPoint.netFlow));
 
   return (
     <div className="sparkline-wrap">
       <div className="sparkline-legend" aria-hidden="true">
         <span className="sparkline-legend-item">
           <span className="sparkline-legend-swatch is-volume" />
-          Volume line + fill
+          30d UTC volume
         </span>
         <span className="sparkline-legend-item">
           <span className="sparkline-legend-swatch is-tx" />
-          {totalTxCount} txs across {activeDayCount} days
+          {totalTxCount} txs / {activeDayCount}d
         </span>
       </div>
       <svg
@@ -98,7 +133,7 @@ export default function SparklineSvg({
         height={H}
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
-        aria-hidden="true"
+        aria-label="30-day wallet activity sparkline"
         className="sparkline-svg"
       >
         <defs>
@@ -134,7 +169,7 @@ export default function SparklineSvg({
         {/* txCount dots */}
         {txCounts.map((tx, i) => {
           if (tx === 0) return null;
-          const r = Math.max(2.2, (tx / maxTx) * 5.4);
+          const r = Math.max(2.2, (tx / maxTx) * 5.2);
           return (
             <circle
               key={i}
@@ -148,26 +183,26 @@ export default function SparklineSvg({
           );
         })}
 
-        {/* hover highlight dot */}
+        {/* hover / tap highlight dot */}
         {hoverCoord && (
           <circle
             cx={hoverCoord.x}
             cy={hoverCoord.y}
-            r={3}
+            r={3.2}
             fill="rgb(var(--accent-rgb))"
             stroke="var(--surface-1, #13131f)"
             strokeWidth="1.5"
           />
         )}
 
-        {/* per-day hit rects */}
-        {filled.map((_, i) => {
+        {/* per-day hit rects (hover desktop + tap mobile) */}
+        {filled.map((point, i) => {
           const cx = coords[i].x;
           const hitX = Math.max(0, cx - step / 2);
           const hitW = Math.min(W, cx + step / 2) - hitX;
           return (
             <rect
-              key={i}
+              key={point.date || i}
               x={hitX}
               y={0}
               width={hitW}
@@ -175,6 +210,9 @@ export default function SparklineSvg({
               fill="transparent"
               onMouseEnter={() => setHoverIndex(i)}
               onMouseLeave={() => setHoverIndex(null)}
+              onClick={() =>
+                setHoverIndex((current) => (current === i ? null : i))
+              }
             />
           );
         })}
@@ -194,6 +232,12 @@ export default function SparklineSvg({
             <span>Vol</span>
             <strong>{formatCompactVolume(hoverPoint.volume)}</strong>
           </div>
+          {hasPointNetFlow ? (
+            <div className="sparkline-tooltip-row">
+              <span>Net</span>
+              <strong>{formatSignedCompactVolume(hoverPoint.netFlow)}</strong>
+            </div>
+          ) : null}
         </div>
       )}
     </div>

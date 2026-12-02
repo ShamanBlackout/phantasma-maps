@@ -7,6 +7,8 @@ export default function useFilteredTransactions({
   selectedNodeTransfers,
   transactionCounterpartyFilter,
   transactionDirFilter,
+  transactionEventKindFilter = "all",
+  transactionIncludeGasFees = false,
   transactionEndTime,
   transactionMaxAmount,
   transactionMaxUsd,
@@ -36,6 +38,12 @@ export default function useFilteredTransactions({
       .toLowerCase();
 
     const filtered = selectedNodeTransfers.filter((transaction) => {
+      const txEventKind = String(transaction.eventKind || "transfer").toLowerCase();
+      if (transactionEventKindFilter && transactionEventKindFilter !== "all") {
+        if (txEventKind !== transactionEventKindFilter) return false;
+      } else if (!transactionIncludeGasFees && txEventKind === "gas_fee") {
+        return false;
+      }
       if (transactionDirFilter !== "all") {
         if (transaction.direction.toLowerCase() !== transactionDirFilter)
           return false;
@@ -72,6 +80,8 @@ export default function useFilteredTransactions({
     selectedNodeTransfers,
     selectedNodeApiTransactionsError,
     transactionDirFilter,
+    transactionEventKindFilter,
+    transactionIncludeGasFees,
     transactionCounterpartyFilter,
     transactionStartTime,
     transactionEndTime,

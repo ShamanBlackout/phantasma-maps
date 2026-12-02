@@ -144,6 +144,22 @@ export function createTransactionsEndpoint(
     params.set("dir", direction);
   }
 
+  const eventKind = String(filters?.eventKind || "")
+    .trim()
+    .toLowerCase();
+  if (
+    eventKind === "transfer" ||
+    eventKind === "mint" ||
+    eventKind === "burn" ||
+    eventKind === "gas_fee"
+  ) {
+    params.set("eventKind", eventKind);
+  }
+
+  if (filters?.includeGasFees === true) {
+    params.set("includeGasFees", "true");
+  }
+
   const counterparty = String(filters?.counterparty || "").trim();
   if (counterparty) {
     params.set("counterparty", counterparty);
