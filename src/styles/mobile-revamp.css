@@ -1,0 +1,472 @@
+/* ── Mobile Revamp: Map-First Full Viewport Layout ──────────────────────── */
+.header-mobile-search-toggle,
+.header-search-mobile-close,
+.mobile-insights-dock-btn,
+.mobile-stats-scrim {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* Lock outer page scrolling so the bubble map fills the remaining viewport */
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .app-root {
+    height: 100dvh;
+    max-height: 100dvh;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .main-layout {
+    flex: 1 1 auto;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Allow BubbleMap canvas to claim full height & unrestricted 2D touch pan/zoom */
+  .map-area {
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    width: 100%;
+    border-bottom: none;
+  }
+
+  .bubble-map-shell,
+  .bubble-map-shell canvas {
+    touch-action: none;
+  }
+
+  /* Compact 2-row header */
+  .header,
+  .density-compact .header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand settings"
+      "meta meta";
+    min-height: 0;
+    padding: 6px 10px 4px;
+    gap: 4px 8px;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .header-context {
+    display: none;
+  }
+
+  .header-settings {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    justify-self: end;
+  }
+
+  .header-mobile-search-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    border: 1px solid rgba(var(--accent-rgb), 0.3);
+    background: rgba(var(--accent-rgb), 0.12);
+    color: #e6f2ff;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .header-mobile-search-toggle svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .header-settings-trigger {
+    width: 32px;
+    height: 32px;
+  }
+
+  .header-settings-trigger svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .header-search.is-mobile-search-open {
+    position: fixed;
+    top: 6px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    z-index: 60;
+    padding: 4px 6px 4px 10px;
+    border-radius: 12px;
+    border: 1px solid rgba(var(--accent-rgb), 0.48);
+    background: rgba(8, 13, 26, 0.98);
+    box-shadow: 0 14px 36px rgba(2, 6, 16, 0.56);
+    backdrop-filter: blur(16px);
+  }
+
+  .header-search-mobile-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #cfe3ff;
+    font-size: 13px;
+    cursor: pointer;
+    flex-shrink: 0;
+    margin-left: 4px;
+  }
+
+  .header-meta {
+    padding: 0;
+    gap: 6px;
+  }
+
+  .header-sync {
+    width: 100%;
+    max-width: none;
+    padding: 2px 2px;
+    gap: 6px;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    border-radius: 6px;
+  }
+
+  .header-status-metrics {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+
+  .header-status-metrics::-webkit-scrollbar {
+    display: none;
+  }
+
+  .header-status-chip-chain {
+    display: none;
+  }
+
+  .header-status-chip {
+    min-height: 22px;
+    padding: 2px 7px;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .header-status-chip-label,
+  .header-status-chip-value,
+  .header-price-change {
+    font-size: 10px;
+  }
+
+  /* Single-row horizontally scrollable AppShellBar */
+  :is(
+      .app-root.theme-light,
+      .app-root.theme-dark,
+      .app-root.theme-ghost-blue,
+      .app-root.theme-kcal-red
+    )
+    .app-shell-bar,
+  .app-shell-bar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 4px 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    flex-shrink: 0;
+  }
+
+  .app-shell-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .app-shell-kicker,
+  .app-shell-copy,
+  .app-shell-metric,
+  .app-shell-compact-count {
+    display: none;
+  }
+
+  .app-shell-bar-primary,
+  .app-shell-bar-secondary {
+    width: auto;
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .app-shell-action-btn,
+  .app-shell-token-trigger {
+    min-height: 26px;
+    padding: 2px 8px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Clean map overlays & vertical floating zoom rail */
+  .map-hint-text {
+    display: none;
+  }
+
+  .map-hint {
+    position: absolute;
+    left: auto;
+    right: 10px;
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    width: auto;
+    padding: 0;
+    margin: 0;
+    transform: none;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    pointer-events: none;
+    z-index: 13;
+  }
+
+  .map-zoom-controls {
+    pointer-events: auto;
+    flex-direction: column;
+    gap: 6px;
+    padding: 5px;
+    border-radius: 14px;
+    border: 1px solid rgba(var(--accent-rgb), 0.28);
+    background: rgba(7, 12, 24, 0.84);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 10px 24px rgba(2, 6, 16, 0.4);
+  }
+
+  .map-hint-zoom-btn,
+  .map-hint-fit-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    font-size: 16px;
+  }
+
+  .map-hint-fit-label {
+    display: none;
+  }
+
+  .map-live-insight-bar {
+    top: 6px;
+    padding: 4px 8px;
+    gap: 6px;
+    font-size: 11px;
+    max-width: calc(100% - 16px);
+  }
+
+  .map-global-filter-chips {
+    top: 42px;
+    left: 8px;
+    right: 8px;
+  }
+
+  .app-shell-popout {
+    top: 104px;
+    left: 10px;
+    right: 10px;
+    max-width: none;
+    max-height: calc(100dvh - 118px);
+    overflow-y: auto;
+  }
+
+  .map-trace-tool-wrap {
+    top: 44px;
+    left: 10px;
+    right: 10px;
+    max-height: calc(100% - 114px);
+    overflow-y: auto;
+  }
+
+  /* Floating Insights bottom dock pill */
+  .mobile-insights-dock-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    position: absolute;
+    left: 10px;
+    right: 62px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    z-index: 14;
+    padding: 6px 14px 8px;
+    border-radius: 16px;
+    border: 1px solid rgba(var(--accent-rgb), 0.34);
+    background: rgba(7, 12, 24, 0.88);
+    backdrop-filter: blur(14px);
+    color: #eef7ff;
+    box-shadow: 0 12px 28px rgba(2, 6, 16, 0.44);
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .mobile-insights-dock-handle {
+    width: 34px;
+    height: 3px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.28);
+  }
+
+  .mobile-insights-dock-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    min-width: 0;
+  }
+
+  .mobile-insights-dock-meta {
+    flex: 1;
+    min-width: 0;
+    font-size: 11px;
+    opacity: 0.8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mobile-insights-dock-chevron {
+    font-size: 10px;
+    opacity: 0.78;
+    flex-shrink: 0;
+  }
+
+  /* Slide-up StatsPanel Drawer + Scrim */
+  .mobile-stats-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 24;
+    background: rgba(0, 0, 0, 0.5);
+    animation: map-sheet-scrim-in var(--motion-base, 180ms) ease both;
+  }
+
+  .stats-panel.is-collapsed {
+    display: none;
+  }
+
+  .stats-panel:not(.is-collapsed) {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: min(78dvh, 680px);
+    max-height: 82dvh;
+    z-index: 26;
+    border-left: none;
+    border-top: 1px solid rgba(var(--accent-rgb), 0.38);
+    border-radius: 18px 18px 0 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px 12px calc(16px + env(safe-area-inset-bottom));
+    box-shadow: 0 -16px 40px rgba(2, 6, 16, 0.56);
+    animation: mobile-sheet-slide-up var(--motion-slow, 240ms)
+      cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+
+  /* Studio Industrial (light theme) overrides for mobile floating surfaces */
+  .app-root.theme-light .header-mobile-search-toggle {
+    border-color: rgba(24, 28, 34, 0.24);
+    background: rgba(255, 255, 255, 0.85);
+    color: #181c22;
+  }
+
+  .app-root.theme-light .header-search.is-mobile-search-open {
+    background: #f8f5ef;
+    border-color: rgba(24, 28, 34, 0.28);
+    box-shadow: 0 14px 32px rgba(24, 28, 34, 0.18);
+  }
+
+  .app-root.theme-light .header-search-mobile-close {
+    border-color: rgba(24, 28, 34, 0.2);
+    background: rgba(24, 28, 34, 0.06);
+    color: #181c22;
+  }
+
+  .app-root.theme-light .map-zoom-controls {
+    background: rgba(250, 247, 241, 0.94);
+    border-color: rgba(24, 28, 34, 0.22);
+    box-shadow: 0 10px 24px rgba(24, 28, 34, 0.14);
+  }
+
+  .app-root.theme-light .mobile-insights-dock-btn {
+    background: rgba(250, 247, 241, 0.94);
+    border-color: rgba(24, 28, 34, 0.24);
+    color: #181c22;
+    box-shadow: 0 12px 28px rgba(24, 28, 34, 0.16);
+  }
+
+  .app-root.theme-light .mobile-insights-dock-handle {
+    background: rgba(24, 28, 34, 0.22);
+  }
+
+  .app-root.theme-light .stats-panel:not(.is-collapsed) {
+    border-top-color: rgba(24, 28, 34, 0.26);
+    box-shadow: 0 -14px 36px rgba(24, 28, 34, 0.22);
+  }
+
+  .saturn-trade-banner {
+    height: 26px;
+    padding: 0 6px;
+    gap: 6px;
+  }
+
+  .saturn-trade-banner-brand {
+    padding: 2px 6px;
+    font-size: 9px;
+  }
+}
+
+@media (max-width: 420px) {
+  .header-logo-text {
+    font-size: 12px;
+  }
+
+  .map-live-insight-badge {
+    display: none;
+  }
+
+  .mobile-insights-dock-meta {
+    font-size: 10px;
+  }
+}

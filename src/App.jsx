@@ -17,7 +17,9 @@ import TraceToolForm from "./components/TraceToolForm";
 import MapLoadingOverlay from "./components/MapLoadingOverlay";
 import MobileInspectSheet from "./components/MobileInspectSheet";
 import LiveInsightBar from "./components/LiveInsightBar";
+import SaturnTradeBanner from "./components/SaturnTradeBanner";
 import ToastBanner from "./components/ToastBanner";
+import useSaturnTrades from "./hooks/useSaturnTrades";
 import useTransactionState from "./hooks/useTransactionState";
 import useUrlState, { readUrlParams } from "./hooks/useUrlState";
 import useTokenMetadataPolling from "./hooks/useTokenMetadataPolling";
@@ -127,6 +129,7 @@ import "./styles/feature-polish.css";
 import "./styles/ux-improvements.css";
 import "./styles/onboarding.css";
 import "./styles/theme-skins.css";
+import "./styles/mobile-revamp.css";
 
 export default function App() {
   const initialUrlParams = useMemo(() => readUrlParams(), []);
@@ -379,6 +382,8 @@ export default function App() {
 
     return window.matchMedia(MOBILE_MEDIA_QUERY).matches;
   });
+  const [isMobileStatsOpen, setIsMobileStatsOpen] = useState(false);
+  const [isSaturnBannerDismissed, setIsSaturnBannerDismissed] = useState(false);
   const [viewportSize, setViewportSize] = useState(() => ({
     width: typeof window === "undefined" ? 0 : window.innerWidth,
     height: typeof window === "undefined" ? 0 : window.innerHeight,
@@ -575,6 +580,25 @@ export default function App() {
     mediaQuery.addListener(handleChange);
     return () => mediaQuery.removeListener(handleChange);
   }, []);
+
+  useEffect(() => {
+    if (!isMobileViewport) {
+      setIsMobileStatsOpen(false);
+    }
+  }, [isMobileViewport]);
+
+  useEffect(() => {
+    if (!isMobileViewport || !isMobileStatsOpen) return undefined;
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        setIsMobileStatsOpen(false);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isMobileStatsOpen, isMobileViewport]);
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -1125,6 +1149,10 @@ export default function App() {
     setLastApiError,
     setSelectedTokenSymbol,
     setTokenSelectorStatus,
+  });
+
+  const { trades: saturnTrades } = useSaturnTrades({
+    enabled: !isFocusMode && !isSaturnBannerDismissed,
   });
 
   const selectedMockTokenData = useMemo(
@@ -2282,12 +2310,15 @@ export default function App() {
   const handleSelectAndFocusNode = useCallback(
     (node) => {
       setSelectedNode(node || null);
+      if (isMobileViewport && node) {
+        setIsMobileStatsOpen(false);
+      }
       if (node?.id) {
         markInvestigationDone("inspectWhale");
         bubbleMapActionsRef.current?.focusNodeById?.(node.id);
       }
     },
-    [markInvestigationDone],
+    [isMobileViewport, markInvestigationDone],
   );
 
   const handleToggleWatchlist = useCallback(
@@ -3191,7 +3222,11 @@ export default function App() {
     String(footerMapStatus || "").trim(),
   );
 
-  const effectiveStatsCollapsed = isFocusMode ? true : isStatsCollapsed;
+  const effectiveStatsCollapsed = isFocusMode
+    ? true
+    : isMobileViewport
+      ? !isMobileStatsOpen
+      : isStatsCollapsed;
   const onboardingTutorialStepCount = ONBOARDING_TUTORIAL_STEPS.length;
   const onboardingTutorialStepIndex = Math.min(
     Math.max(onboardingTutorialStep, 0),
@@ -3219,6 +3254,13 @@ export default function App() {
     <div
       className={`app-root theme-${colorTheme} density-${densityMode} ${isFocusMode ? "is-focus-mode" : ""} ${activeMotionCue ? `motion-${activeMotionCue}` : ""}`}
     >
+      {!isFocusMode && !isSaturnBannerDismissed ? (
+        <SaturnTradeBanner
+          trades={saturnTrades}
+          txExplorerBase={PHANTASMA_TX_EXPLORER_BASE}
+          onDismiss={() => setIsSaturnBannerDismissed(true)}
+        />
+      ) : null}
       <Header
         onSearch={handleHeaderSearch}
         onSelectSearchNode={handleSelectAndFocusNode}
@@ -3269,6 +3311,7 @@ export default function App() {
         onLabelDensityModeChange={setLabelDensityMode}
         onReplayTutorial={handleReplayTutorial}
         tutorialHighlightTarget={activeTutorialTarget}
+        isMobileViewport={isMobileViewport}
       />
       <AppShellBar
         activeLegendLabel={activeLegendLabel}
@@ -3283,6 +3326,8 @@ export default function App() {
         compareButtonRef={compareButtonRef}
         diagnosticsButtonRef={diagnosticsButtonRef}
         exportPresetsButtonRef={exportPresetsButtonRef}
+        isDiagnosticsOpen={isDiagnosticsOpen}
+        isExportPresetsOpen={isExportPresetsOpen}
         isGraphEnrichmentEnabled={isGraphEnrichmentEnabled}
         isGraphEnrichmentLoading={isGraphEnrichmentLoading}
         isMobileViewport={isMobileViewport}
@@ -3391,6 +3436,9 @@ export default function App() {
             links={renderedGraphLinks}
             onNodeClick={(node) => {
               setSelectedNode(node);
+              if (isMobileViewport && node) {
+                setIsMobileStatsOpen(false);
+              }
               if (node?.id) {
                 markInvestigationDone("inspectWhale");
               }
@@ -3726,13 +3774,52 @@ export default function App() {
                 type="button"
                 className="map-hint-fit-btn"
                 onClick={() => bubbleMapActionsRef.current?.fitToView?.()}
+                aria-label="Fit to View"
                 title="Fit all bubbles into view"
               >
-                ⊡ Fit to View
+                <span aria-hidden="true">⊡</span>
+                <span className="map-hint-fit-label"> Fit to View</span>
               </button>
             </div>
           </div>
+          {isMobileViewport &&
+          !isMobileStatsOpen &&
+          !resolvedSelectedNode &&
+          !isFocusMode ? (
+            <button
+              type="button"
+              className="mobile-insights-dock-btn"
+              onClick={() => {
+                setIsMobileInspectOpen(false);
+                setIsMobileStatsOpen(true);
+              }}
+              aria-label="Open insights drawer"
+              aria-expanded={false}
+            >
+              <span className="mobile-insights-dock-handle" aria-hidden="true" />
+              <span className="mobile-insights-dock-row">
+                <strong>Insights</strong>
+                <span className="mobile-insights-dock-meta">
+                  {renderedGraphNodes.length.toLocaleString()} wallets · Top 10:{" "}
+                  {Number(executiveSummary?.concentrationTop10 || 0).toFixed(0)}%
+                </span>
+                <span
+                  className="mobile-insights-dock-chevron"
+                  aria-hidden="true"
+                >
+                  ▲
+                </span>
+              </span>
+            </button>
+          ) : null}
         </div>
+        {isMobileViewport && isMobileStatsOpen && !isFocusMode ? (
+          <div
+            className="mobile-stats-scrim"
+            onClick={() => setIsMobileStatsOpen(false)}
+            aria-hidden="true"
+          />
+        ) : null}
         <StatsPanel
           holders={filteredNodes}
           summaryHolders={displaySummaryNodes}
@@ -3773,9 +3860,13 @@ export default function App() {
             )
           }
           isCollapsed={effectiveStatsCollapsed}
-          onToggleCollapse={() =>
-            setIsStatsCollapsed((collapsed) => !collapsed)
-          }
+          onToggleCollapse={() => {
+            if (isMobileViewport) {
+              setIsMobileStatsOpen((open) => !open);
+              return;
+            }
+            setIsStatsCollapsed((collapsed) => !collapsed);
+          }}
           isLoading={isMapLoading}
           executiveSummary={executiveSummary}
           mapDataStatus={mapDataStatus}

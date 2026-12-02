@@ -12,6 +12,24 @@ export function createTokensEndpoint(baseUrl) {
   return `${normalizeBase(baseUrl)}/tokens`;
 }
 
+export function createSaturnTradesEndpoint(
+  baseUrl,
+  { limit = 20, tokenSymbol = "" } = {},
+) {
+  const normalizedLimit =
+    Number.isFinite(Number(limit)) && Number(limit) > 0
+      ? Math.min(50, Math.floor(Number(limit)))
+      : 20;
+  const params = new URLSearchParams({ limit: String(normalizedLimit) });
+  const normalizedToken = String(tokenSymbol || "")
+    .trim()
+    .toUpperCase();
+  if (normalizedToken) {
+    params.set("token", normalizedToken);
+  }
+  return `${normalizeBase(baseUrl)}/saturn/trades?${params.toString()}`;
+}
+
 export function createTokenInfoEndpoint(baseUrl, tokenSymbol) {
   return `${normalizeBase(baseUrl)}/tokens/${encodeURIComponent(tokenSymbol)}/metadata`;
 }
