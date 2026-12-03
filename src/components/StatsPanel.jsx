@@ -134,6 +134,9 @@ export default function StatsPanel({
   onTryInspectWhale,
   onTryTracePath,
   onTryCompare,
+  analyticsHealthSummary = null,
+  analyticsFlowsSummary = null,
+  onOpenAnalyticsTab,
 }) {
   const holderPalette = getHolderPalette(colorTheme);
   const allHolders = Array.isArray(summaryHolders) ? summaryHolders : holders;
@@ -590,6 +593,44 @@ export default function StatsPanel({
                 {hasPrice ? formatCompactUsdPrice(tokenInfo.price) : "N/A"}
               </span>
             </div>
+            {onOpenAnalyticsTab ? (
+              <div
+                className="stats-analytics-quick-pills"
+                role="group"
+                aria-label="Token analytics shortcuts"
+              >
+                <button
+                  type="button"
+                  className="stats-analytics-pill"
+                  onClick={() => onOpenAnalyticsTab("health")}
+                  title="Open Token Health analytics (Nakamoto, HHI, Issuance, Dormancy, Velocity)"
+                >
+                  <span className="stats-analytics-pill-kicker">
+                    Token Health
+                  </span>
+                  <strong className="stats-analytics-pill-val">
+                    {analyticsHealthSummary?.concentration
+                      ? `Nak ${analyticsHealthSummary.concentration.nakamotoCoefficient} · HHI ${Math.round(analyticsHealthSummary.concentration.hhiIndex).toLocaleString()}`
+                      : "Inspect →"}
+                  </strong>
+                </button>
+                <button
+                  type="button"
+                  className="stats-analytics-pill"
+                  onClick={() => onOpenAnalyticsTab("flows")}
+                  title="Open Exchange & Saturn DEX Flow analytics and Whale Alert Feed"
+                >
+                  <span className="stats-analytics-pill-kicker">
+                    DEX &amp; Flows
+                  </span>
+                  <strong className="stats-analytics-pill-val">
+                    {analyticsFlowsSummary?.dex
+                      ? `DEX ${Number(analyticsFlowsSummary.dex.netFlow ?? 0) >= 0 ? "+" : ""}${fmt(Number(analyticsFlowsSummary.dex.netFlow ?? 0))} · ${(analyticsFlowsSummary.whaleTransfers || []).length} alerts`
+                      : "Inspect →"}
+                  </strong>
+                </button>
+              </div>
+            ) : null}
           </div>
 
           <div

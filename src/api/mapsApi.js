@@ -264,6 +264,40 @@ export function createAnalyticsTopMoversEndpoint(
   return `${normalizeBase(baseUrl)}/analytics/tokens/${encodeURIComponent(tokenSymbol)}/top-movers?${params.toString()}`;
 }
 
+export function createAnalyticsHealthEndpoint(
+  baseUrl,
+  tokenSymbol,
+  days = 30,
+) {
+  const normalizedDays =
+    Number.isFinite(Number(days)) && Number(days) > 0
+      ? Math.min(365, Math.floor(Number(days)))
+      : 30;
+  const params = new URLSearchParams({ days: String(normalizedDays) });
+  return `${normalizeBase(baseUrl)}/analytics/tokens/${encodeURIComponent(tokenSymbol)}/health?${params.toString()}`;
+}
+
+export function createAnalyticsFlowsEndpoint(
+  baseUrl,
+  tokenSymbol,
+  days = 30,
+  limit = 30,
+) {
+  const normalizedDays =
+    Number.isFinite(Number(days)) && Number(days) > 0
+      ? Math.min(365, Math.floor(Number(days)))
+      : 30;
+  const normalizedLimit =
+    Number.isFinite(Number(limit)) && Number(limit) > 0
+      ? Math.min(100, Math.max(5, Math.floor(Number(limit))))
+      : 30;
+  const params = new URLSearchParams({
+    days: String(normalizedDays),
+    limit: String(normalizedLimit),
+  });
+  return `${normalizeBase(baseUrl)}/analytics/tokens/${encodeURIComponent(tokenSymbol)}/flows?${params.toString()}`;
+}
+
 // ── Fetch helpers ─────────────────────────────────────────────────────────────
 
 function buildApiError(defaultMessage, result) {
@@ -500,6 +534,64 @@ export async function fetchTokenAnalyticsTopMovers(
     limit: Number(result.payload?.limit || limit),
     items: Array.isArray(result.payload?.items) ? result.payload.items : [],
   };
+}
+
+export async function fetchTokenHealthAnalytics(
+  baseUrl,
+  timeoutMs,
+  tokenSymbol,
+  days = 30,
+) {
+  const normalizedTokenSymbol = String(tokenSymbol || "").trim();
+  if (!normalizedTokenSymbol) {
+    return null;
+  }
+
+  const endpoint = createAnalyticsHealthEndpoint(
+    baseUrl,
+    normalizedTokenSymbol,
+    days,
+  );
+  const result = await fetchJsonWithTimeout(endpoint, {}, timeoutMs);
+
+  if (!result.ok) {
+    throw buildApiError(
+      `Token health analytics request failed (HTTP ${result.status})`,
+      result,
+    );
+  }
+
+  return result.payload?.data ?? result.payload ?? null;
+}
+
+export async function fetchTokenFlowAnalytics(
+  baseUrl,
+  timeoutMs,
+  tokenSymbol,
+  days = 30,
+  limit = 30,
+) {
+  const normalizedTokenSymbol = String(tokenSymbol || "").trim();
+  if (!normalizedTokenSymbol) {
+    return null;
+  }
+
+  const endpoint = createAnalyticsFlowsEndpoint(
+    baseUrl,
+    normalizedTokenSymbol,
+    days,
+    limit,
+  );
+  const result = await fetchJsonWithTimeout(endpoint, {}, timeoutMs);
+
+  if (!result.ok) {
+    throw buildApiError(
+      `Token flow analytics request failed (HTTP ${result.status})`,
+      result,
+    );
+  }
+
+  return result.payload?.data ?? result.payload ?? null;
 }
 
 export async function fetchTopHolders(

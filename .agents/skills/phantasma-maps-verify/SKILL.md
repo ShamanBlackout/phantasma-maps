@@ -24,6 +24,7 @@ try {
 ```
 
 - If database indexes or SQL migrations were modified, also run `npm run verify:indexes`.
+- After adding or modifying SQL queries in `src/db/`, run a read-only smoke query against `databasePool` using `node ./node_modules/tsx/dist/cli.mjs -e` wrapped in `(async () => { ... })()` (closing the pool in `finally`) to catch missing columns or schema mismatches that mocked unit tests hide.
 
 ## 2. Frontend Checks (`f:\PhantasmaRepositories\phantasma-maps`)
 
@@ -39,8 +40,8 @@ npm run build
 
 JSDOM tests cannot detect `backdrop-filter` / `overflow` popover clipping or touch-scroll locks. When changing menus, popouts, modals, or mobile layout:
 
-1. Start the dev server (`npm run start:dev`) cleanly in the background.
-2. Invoke the `browser` subagent to open `http://localhost:5173` and verify:
-   - **Desktop (~1280×800):** Click `More tools` (`More ▾`) and confirm the dropdown is visible above the canvas/header (not clipped), opens `Exports` and `Diagnostics`, and Orbital Radar nodes render without circular bubble overlap.
-   - **Mobile (390×844):** Confirm the treemap tiles render inside `.mobile-treemap-shell`, vertical scrolling moves cleanly down the page, tapping a tile shows `.mobile-selected-dock` with **no** blocking `.map-sheet-scrim`, tapping another tile switches selection immediately, and opening `Details` reveals `<SelectedNodeCard />`.
-3. Capture screenshots for evidence and stop the dev server when done.
+1. Start the dev server directly (`npx vite --port 3001 --host 127.0.0.1`) in the background (avoid `npm run start:dev -- ...` in PowerShell).
+2. Invoke the `browser` subagent to open `http://127.0.0.1:3001/` and verify:
+   - **Desktop (~1280×800):** Click `More ▾` (unclipped dropdown opening `Exports`/`Diagnostics`), confirm Orbital Radar nodes render cleanly, open `AnalyticsModal` (via `.app-shell-bar` and `StatsPanel` pills), toggle the header Settings (`⚙`) popover *while the modal is open* to confirm zero z-index occlusion, and spot-check contrast across all 4 skins (`Observatory`, `Nixie Lab`, `Synthwave HUD`, `Studio Industrial`).
+   - **Mobile (390×844):** Confirm `.mobile-treemap-shell` scrolls vertically at `1x`, tapping a tile shows `.mobile-selected-dock` with **no** blocking `.map-sheet-scrim`, `Details` opens `<SelectedNodeCard />`, and `AnalyticsModal` has zero horizontal page overflow (`scrollWidth <= innerWidth`).
+3. Capture screenshots for evidence and stop the temporary Vite daemon cleanly (`manage_task kill`) when done. Never kill the user's externally running API process on port `3000`.
