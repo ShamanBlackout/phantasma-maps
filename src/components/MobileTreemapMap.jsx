@@ -1,11 +1,22 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
-import { computeTreemapLayout } from "../graph/treemapLayout";
+import {
+  computeTreemapLayout,
+  summarizeTreemapGroups,
+} from "../graph/treemapLayout";
 import { getGraphThemeStyle } from "../theme/holderPalettes";
 
 const TAP_MOVE_THRESHOLD_PX = 8;
 const TAP_SCROLL_THRESHOLD_PX = 6;
 const FIT_DURATION_MS = 200;
+
+const CLUSTER_FILTER_META = [
+  { key: "all", label: "All" },
+  { key: "exchanges", label: "Exchanges" },
+  { key: "dex_contracts", label: "DEX" },
+  { key: "whales", label: "Whales" },
+  { key: "holders", label: "Holders" },
+];
 
 function computeTreemapContentHeight(viewportHeight, nodeCount) {
   const safeViewport = Math.max(240, Number(viewportHeight) || 560);
@@ -179,7 +190,18 @@ function truncateText(text, maxChars) {
   return `${clean.slice(0, maxChars - 1)}…`;
 }
 
-function drawFlowCurve(context, sx, sy, tx, ty, curvatureOffset, color, lineWidth, alpha) {
+function drawFlowCurve(
+  context,
+  sx,
+  sy,
+  tx,
+  ty,
+  curvatureOffset,
+  color,
+  lineWidth,
+  alpha,
+  pulseProgress = null,
+) {
   const dx = tx - sx;
   const dy = ty - sy;
   const dist = Math.hypot(dx, dy);
@@ -238,6 +260,34 @@ function drawFlowCurve(context, sx, sy, tx, ty, curvatureOffset, color, lineWidt
   context.fillStyle = color;
   context.globalAlpha = Math.min(1, alpha + 0.1);
   context.fill();
+
+  // Directional diamond flow pulse along active curve
+  if (pulseProgress !== null && Number.isFinite(pulseProgress)) {
+    const t = Math.max(0, Math.min(1, pulseProgress));
+    const oneMinusT = 1 - t;
+    const px = oneMinusT * oneMinusT * sx + 2 * oneMinusT * t * cx + t * t * tx;
+    const py = oneMinusT * oneMinusT * sy + 2 * oneMinusT * t * cy + t * t * ty;
+
+    context.beginPath();
+    context.moveTo(px, py - 4);
+    context.lineTo(px + 4, py);
+    context.lineTo(px, py + 4);
+    context.lineTo(px - 4, py);
+    context.closePath?.();
+    context.fillStyle = color;
+    context.globalAlpha = Math.min(0.45, alpha * 0.45);
+    context.fill();
+
+    context.beginPath();
+    context.moveTo(px, py - 2.2);
+    context.lineTo(px + 2.2, py);
+    context.lineTo(px, py + 2.2);
+    context.lineTo(px - 2.2, py);
+    context.closePath?.();
+    context.fillStyle = "#ffffff";
+    context.globalAlpha = Math.min(0.95, alpha);
+    context.fill();
+  }
 }
 
 function MobileTreemapMap({
@@ -274,16 +324,28 @@ function MobileTreemapMap({
   const renderFrameRef = useRef(null);
   const activePointerRef = useRef(null);
   const focusedIndexRef = useRef(-1);
+  const pendingFocusIdRef = useRef(null);
   const latestPropsRef = useRef({});
 
   const [hoveredNodeId, setHoveredNodeId] = useState(null);
   const [focusedNodeId, setFocusedNodeId] = useState(null);
   const [isZoomed, setIsZoomed] = useState(false);
+  const [activeCluster, setActiveCluster] = useState("all");
   const [viewportSize, setViewportSize] = useState({ width: 390, height: 560 });
+
+  const groupCounts = useMemo(() => summarizeTreemapGroups(nodes), [nodes]);
+  const visibleNodeCount =
+    activeCluster === "all" ? nodes.length : groupCounts[activeCluster] || 0;
+
+  useEffect(() => {
+    if (activeCluster !== "all" && !groupCounts[activeCluster]) {
+      setActiveCluster("all");
+    }
+  }, [activeCluster, groupCounts]);
 
   const contentHeight = computeTreemapContentHeight(
     viewportSize.height,
-    nodes.length,
+    visibleNodeCount,
   );
 
   latestPropsRef.current = {
@@ -343,8 +405,17 @@ function MobileTreemapMap({
     const shell = shellRef.current;
     const zoom = zoomRef.current;
     const { width, viewportHeight } = viewportRef.current;
+    if (!targetId) return;
+
     const tile = layoutRef.current.tiles.find((t) => t.id === targetId);
-    if (!canvas || !zoom || !tile || !width || !viewportHeight) return;
+    if (!tile) {
+      if (activeCluster !== "all") {
+        pendingFocusIdRef.current = targetId;
+        setActiveCluster("all");
+      }
+      return;
+    }
+    if (!canvas || !zoom || !width || !viewportHeight) return;
 
     const currentScale = transformRef.current?.k || 1;
     if (currentScale > 1.01) {
@@ -367,6 +438,13 @@ function MobileTreemapMap({
       top: Math.max(0, Math.round(tile.cy - viewportHeight / 2)),
       behavior: "smooth",
     });
+  }, [activeCluster]);
+
+  const handleSelectCluster = useCallback((clusterKey) => {
+    setActiveCluster(clusterKey);
+    transformRef.current = d3.zoomIdentity;
+    setIsZoomed(false);
+    shellRef.current?.scrollTo?.({ top: 0, behavior: "auto" });
   }, []);
 
   const fitToViewRef = useRef(fitToView);
@@ -436,7 +514,7 @@ function MobileTreemapMap({
     const visibleHeight = viewportSize.height || 560;
     const nextContentHeight = computeTreemapContentHeight(
       visibleHeight,
-      nodes.length,
+      visibleNodeCount,
     );
     const layoutHeight = Math.max(220, nextContentHeight - 84);
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -478,6 +556,7 @@ function MobileTreemapMap({
       width,
       height: layoutHeight,
       currentSupply,
+      activeGroup: activeCluster,
     });
     layoutRef.current = { ...layout, width, height: layoutHeight };
 
@@ -814,6 +893,7 @@ function MobileTreemapMap({
                   : themeCfg.arrowInboundColor,
               width: isOutbound ? 2 : 1.7,
               alpha: 0.9,
+              isActiveFlow: true,
             });
           }
         }
@@ -841,12 +921,25 @@ function MobileTreemapMap({
               color: themeCfg.arrowColor,
               width: 1.4,
               alpha: 0.36,
+              isActiveFlow: false,
             });
           });
       }
 
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const nowMs = performance.now();
+
       flowLinks.slice(0, 24).forEach((entry, idx) => {
         const directionSign = idx % 2 === 0 ? 1 : -1;
+        const shouldPulse =
+          !prefersReducedMotion &&
+          (hasTrace || (Boolean(activeNodeId) && entry.isActiveFlow));
+        const pulseProgress = shouldPulse
+          ? (nowMs / 1500 + idx * 0.21) % 1
+          : null;
         drawFlowCurve(
           context,
           entry.sourceTile.cx,
@@ -857,6 +950,7 @@ function MobileTreemapMap({
           entry.color,
           entry.width,
           entry.alpha,
+          pulseProgress,
         );
       });
 
@@ -866,11 +960,32 @@ function MobileTreemapMap({
     redrawRef.current = drawTreemap;
     drawTreemap();
 
+    if (pendingFocusIdRef.current) {
+      const pendingId = pendingFocusIdRef.current;
+      pendingFocusIdRef.current = null;
+      const pendingTile = layout.tiles.find((t) => t.id === pendingId);
+      if (pendingTile) {
+        shellRef.current?.scrollTo?.({
+          top: Math.max(0, Math.round(pendingTile.cy - visibleHeight / 2)),
+          behavior: "smooth",
+        });
+      }
+    }
+
     return () => {
       redrawRef.current = () => {};
       d3.select(canvas).on(".zoom", null).interrupt();
     };
-  }, [colorTheme, currentSupply, links, nodes, scheduleRedraw, viewportSize]);
+  }, [
+    activeCluster,
+    colorTheme,
+    currentSupply,
+    links,
+    nodes,
+    scheduleRedraw,
+    viewportSize,
+    visibleNodeCount,
+  ]);
 
   useEffect(() => {
     scheduleRedraw();
@@ -888,6 +1003,39 @@ function MobileTreemapMap({
     traceNodeIds,
     tracePathHighlights,
     watchlistedNodeIds,
+  ]);
+
+  useEffect(() => {
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const hasActiveFlow =
+      Boolean(selectedNodeId || hoveredNodeId || focusedNodeId) ||
+      (Array.isArray(traceLinkKeys) && traceLinkKeys.length > 0) ||
+      (Array.isArray(tracePathHighlights) && tracePathHighlights.length > 0);
+    if (prefersReducedMotion || !hasActiveFlow) {
+      return undefined;
+    }
+
+    let rafId = null;
+    const tickFlowPulse = () => {
+      scheduleRedraw();
+      rafId = window.requestAnimationFrame(tickFlowPulse);
+    };
+    rafId = window.requestAnimationFrame(tickFlowPulse);
+    return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [
+    focusedNodeId,
+    hoveredNodeId,
+    scheduleRedraw,
+    selectedNodeId,
+    traceLinkKeys,
+    tracePathHighlights,
   ]);
 
   function getPointerPosition(event) {
@@ -1020,33 +1168,58 @@ function MobileTreemapMap({
   }
 
   return (
-    <div ref={shellRef} className="bubble-map-shell mobile-treemap-shell">
-      <canvas
-        ref={canvasRef}
-        className="bubble-map-canvas mobile-treemap-canvas"
-        role="application"
-        aria-label="Interactive wallet treemap. Use arrow keys to move between wallets, Enter to select, and Escape to clear selection."
-        tabIndex={0}
-        style={{
-          height: `${contentHeight}px`,
-          touchAction: isZoomed ? "none" : "pan-y pinch-zoom",
-        }}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={() => {
-          activePointerRef.current = null;
-        }}
-        onPointerLeave={(event) => {
-          if (event.pointerType !== "touch") {
-            setHoveredNodeId(null);
-            latestPropsRef.current?.onNodeHover?.(null);
-            scheduleRedraw();
-          }
-        }}
-        onDoubleClick={handleDoubleClick}
-        onKeyDown={handleKeyDown}
-      />
+    <div className="mobile-treemap-root">
+      <div
+        className="mobile-treemap-filter-bar"
+        role="group"
+        aria-label="Filter wallet clusters"
+      >
+        {CLUSTER_FILTER_META.map(({ key, label }) => {
+          const count = groupCounts[key] || 0;
+          if (key !== "all" && count === 0) return null;
+          const isActive = activeCluster === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              className={`mobile-treemap-filter-pill ${isActive ? "is-active" : ""}`}
+              aria-pressed={isActive}
+              onClick={() => handleSelectCluster(key)}
+            >
+              <span>{label}</span>
+              <span className="mobile-treemap-filter-count">{count}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div ref={shellRef} className="bubble-map-shell mobile-treemap-shell">
+        <canvas
+          ref={canvasRef}
+          className="bubble-map-canvas mobile-treemap-canvas"
+          role="application"
+          aria-label="Interactive wallet treemap. Use arrow keys to move between wallets, Enter to select, and Escape to clear selection."
+          tabIndex={0}
+          style={{
+            height: `${contentHeight}px`,
+            touchAction: isZoomed ? "none" : "pan-y pinch-zoom",
+          }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={() => {
+            activePointerRef.current = null;
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType !== "touch") {
+              setHoveredNodeId(null);
+              latestPropsRef.current?.onNodeHover?.(null);
+              scheduleRedraw();
+            }
+          }}
+          onDoubleClick={handleDoubleClick}
+          onKeyDown={handleKeyDown}
+        />
+      </div>
     </div>
   );
 }

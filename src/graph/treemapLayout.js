@@ -93,13 +93,43 @@ function computeSharePct(node, currentSupply, totalDiscovered) {
 }
 
 /**
+ * Counts wallet nodes across the 4 Treemap cluster categories plus total `all`.
+ */
+export function summarizeTreemapGroups(nodes = []) {
+  const counts = {
+    all: 0,
+    exchanges: 0,
+    dex_contracts: 0,
+    whales: 0,
+    holders: 0,
+  };
+  if (!Array.isArray(nodes) || !nodes.length) {
+    return counts;
+  }
+
+  nodes.forEach((node) => {
+    const id = String(node?.id || "").trim();
+    if (!id) return;
+    const groupKey = classifyTreemapGroup(node);
+    counts.all += 1;
+    if (Object.hasOwn(counts, groupKey)) {
+      counts[groupKey] += 1;
+    }
+  });
+
+  return counts;
+}
+
+/**
  * Computes a nested cluster + wallet squarified treemap layout sized to width × height.
+ * When `activeGroup` is a specific cluster key, only that cluster is expanded to fill the viewport.
  */
 export function computeTreemapLayout({
   nodes = [],
   width = 390,
   height = 560,
   currentSupply = 0,
+  activeGroup = "all",
 }) {
   if (!Array.isArray(nodes) || !nodes.length) {
     return { groups: [], tiles: [] };
@@ -107,40 +137,55 @@ export function computeTreemapLayout({
 
   const safeWidth = Math.max(120, Number(width) || 390);
   const safeHeight = Math.max(140, Number(height) || 560);
+  const normalizedGroup = String(activeGroup || "all").trim() || "all";
 
-  const positiveValues = nodes
-    .map(getNodeNumericValue)
-    .filter((v) => v > 0)
-    .sort((a, b) => b - a);
-  const maxVal = positiveValues[0] || 1;
   const totalDiscovered = nodes.reduce(
     (sum, node) => sum + Math.max(0, Number(node?.value) || 0),
     0,
   );
-  const minFloor = Math.max(maxVal * 0.025, 1e-6);
 
   const groupedChildren = new Map(
     TREEMAP_GROUPS.map((group) => [group.key, []]),
   );
+  const activeEntries = [];
 
   nodes.forEach((node) => {
     const id = String(node?.id || "").trim();
     if (!id) return;
     const identity = resolveWalletIdentity(node);
     const groupKey = classifyTreemapGroup(node, identity);
+    if (normalizedGroup !== "all" && groupKey !== normalizedGroup) {
+      return;
+    }
     const rawVal = getNodeNumericValue(node);
-    const areaWeight = Math.pow(Math.max(rawVal, minFloor), 0.55);
     const sharePct = computeSharePct(node, currentSupply, totalDiscovered);
 
-    groupedChildren.get(groupKey).push({
+    const entry = {
       id,
       node,
       identity,
       groupKey,
       rawVal,
       sharePct,
-      areaWeight,
-    });
+      areaWeight: 1,
+    };
+    activeEntries.push(entry);
+    groupedChildren.get(groupKey).push(entry);
+  });
+
+  if (!activeEntries.length) {
+    return { groups: [], tiles: [] };
+  }
+
+  const positiveValues = activeEntries
+    .map((entry) => entry.rawVal)
+    .filter((v) => v > 0)
+    .sort((a, b) => b - a);
+  const maxVal = positiveValues[0] || 1;
+  const minFloor = Math.max(maxVal * 0.025, 1e-6);
+
+  activeEntries.forEach((entry) => {
+    entry.areaWeight = Math.pow(Math.max(entry.rawVal, minFloor), 0.55);
   });
 
   const nonEmptyGroups = TREEMAP_GROUPS.map((group) => {

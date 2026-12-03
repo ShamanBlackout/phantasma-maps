@@ -10,6 +10,59 @@ import TokenIcon from "./TokenIcon";
 
 const LEGEND_ORDER = ["minor", "medium", "large", "major", "dominant"];
 
+function renderLegendGlyph(typeKey) {
+  if (typeKey === "dominant") {
+    return (
+      <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+        <polygon
+          points="6,1 10.33,3.5 10.33,8.5 6,11 1.67,8.5 1.67,3.5"
+          fill="currentColor"
+          fillOpacity="0.28"
+          stroke="currentColor"
+          strokeWidth="1.35"
+        />
+      </svg>
+    );
+  }
+  if (typeKey === "major") {
+    return (
+      <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+        <polygon
+          points="6,1 11,6 6,11 1,6"
+          fill="currentColor"
+          fillOpacity="0.28"
+          stroke="currentColor"
+          strokeWidth="1.35"
+        />
+      </svg>
+    );
+  }
+  if (typeKey === "large") {
+    return (
+      <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+        <polygon
+          points="4.1,1.3 7.9,1.3 10.7,4.1 10.7,7.9 7.9,10.7 4.1,10.7 1.3,7.9 1.3,4.1"
+          fill="currentColor"
+          fillOpacity="0.28"
+          stroke="currentColor"
+          strokeWidth="1.3"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+      <path
+        d="M6 1L7.3 4.7L11 6L7.3 7.3L6 11L4.7 7.3L1 6L4.7 4.7Z"
+        fill="currentColor"
+        fillOpacity="0.35"
+        stroke="currentColor"
+        strokeWidth="1.15"
+      />
+    </svg>
+  );
+}
+
 function fmt(n) {
   if (!Number.isFinite(n)) return "0";
   if (n > 0 && n < 1) return n.toFixed(8).replace(/\.?0+$/, "");
@@ -877,7 +930,7 @@ export default function StatsPanel({
               const isActive = activeLegendFilter === key;
               const toggleTitle = isActive
                 ? "Show all wallets"
-                : `Show only ${label.toLowerCase()} wallets in the bubble map`;
+                : `Show only ${label.toLowerCase()} wallets on the wallet map`;
 
               return (
                 <div
@@ -885,9 +938,11 @@ export default function StatsPanel({
                   key={key}
                 >
                   <span
-                    className="legend-dot"
-                    style={{ background: holderPalette[key] || "#74b9ff" }}
-                  />
+                    className="legend-glyph"
+                    style={{ color: holderPalette[key] || "#74b9ff" }}
+                  >
+                    {renderLegendGlyph(key)}
+                  </span>
                   <span className="legend-label">{label}</span>
                   <div className="legend-actions">
                     <button

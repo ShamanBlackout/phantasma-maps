@@ -19,15 +19,15 @@ test("isValidSaturnSymbol accepts valid uppercase/lowercase symbols and rejects 
 test("buildSaturnSwapUrl creates safe deep links for confirmed listed tokens", () => {
   expect(
     buildSaturnSwapUrl("SOUL", { listedTokens: ["SOUL", "KCAL"] }),
-  ).toBe(`${DEFAULT_SATURN_SWAP_BASE_URL}?from=KCAL&to=SOUL`);
-
-  expect(
-    buildSaturnSwapUrl("kcal", { listedTokens: new Set(["SOUL", "KCAL"]) }),
   ).toBe(`${DEFAULT_SATURN_SWAP_BASE_URL}?from=SOUL&to=KCAL`);
 
   expect(
+    buildSaturnSwapUrl("kcal", { listedTokens: new Set(["SOUL", "KCAL"]) }),
+  ).toBe(`${DEFAULT_SATURN_SWAP_BASE_URL}?from=KCAL&to=SOUL`);
+
+  expect(
     buildSaturnSwapUrl("ANGEL", { listedTokens: ["ANGEL"] }),
-  ).toBe(`${DEFAULT_SATURN_SWAP_BASE_URL}?to=ANGEL`);
+  ).toBe(`${DEFAULT_SATURN_SWAP_BASE_URL}?from=ANGEL`);
 });
 
 test("buildSaturnSwapUrl rejects unlisted tokens, invalid symbols, and unsafe base URLs", () => {

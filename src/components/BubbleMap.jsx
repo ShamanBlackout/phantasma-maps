@@ -10,6 +10,8 @@ import {
 import {
   assignOrbitalTargets,
   classifyOrbitalNode,
+  resolveOrbitalLabelPlacements,
+  selectIdleOrbitalLinks,
   tracePolygonPath,
   traceSparkPath,
 } from "../graph/orbitalLayout";
@@ -35,7 +37,16 @@ function easeCubicOut(progress) {
   return 1 - (1 - progress) ** 3;
 }
 
-function getNodeId(endpoint) {
+function formatCompactBalance(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return "0";
+  if (num >= 1_000_000_000) return `${(num / 1_000_000_000).toFixed(2)}B`;
+  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(2)}M`;
+  if (num >= 1_000) return `${(num / 1_000).toFixed(1)}K`;
+  return num.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function getEndpointId(endpoint) {
   return typeof endpoint === "object" ? endpoint?.id : endpoint;
 }
 
@@ -245,6 +256,30 @@ function drawOrbitalRadarGrid(
   context.fillText("180°", cx - compassR - 18, cy);
   context.fillText("270°", cx, cy - compassR - 12);
 
+  // Subtle concentric ring tier annotations along upper-right quadrant
+  const tierAngle = -Math.PI / 4;
+  const tierCos = Math.cos(tierAngle);
+  const tierSin = Math.sin(tierAngle);
+  const tierTags = [
+    { label: "ENTITIES", radius: radii.rInner },
+    { label: "WHALES", radius: radii.rMid },
+    { label: "HOLDERS", radius: radii.rOuter },
+  ];
+  context.fillStyle = isLight
+    ? "rgba(24, 28, 34, 0.36)"
+    : "rgba(182, 212, 245, 0.34)";
+  context.font = "700 8px Inter, system-ui, sans-serif";
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.globalAlpha = 0.82;
+  tierTags.forEach(({ label, radius }) => {
+    context.fillText(
+      label,
+      cx + tierCos * (radius + 6),
+      cy + tierSin * (radius + 6),
+    );
+  });
+
   // Central Token Core Diamond Emblem (when no searchRoot occupies center)
   if (!hasCenterNode) {
     tracePolygonPath(context, cx, cy, 34, 4, 0);
@@ -291,6 +326,7 @@ function drawOrbitalLinkArc(
   lineWidth,
   alpha,
   showArrow,
+  pulseProgress = null,
 ) {
   const sx = link.source.x;
   const sy = link.source.y;
@@ -353,6 +389,24 @@ function drawOrbitalLinkArc(
     context.globalAlpha = Math.min(1, alpha + 0.08);
     context.fill();
   }
+
+  // Directional glowing pulse dot traveling from source -> target along quadratic Bezier
+  if (pulseProgress !== null && Number.isFinite(pulseProgress)) {
+    const t = Math.max(0, Math.min(1, pulseProgress));
+    const oneMinusT = 1 - t;
+    const px = oneMinusT * oneMinusT * sx + 2 * oneMinusT * t * ctrlX + t * t * tx;
+    const py = oneMinusT * oneMinusT * sy + 2 * oneMinusT * t * ctrlY + t * t * ty;
+
+    tracePolygonPath(context, px, py, 4.8, 4, 0);
+    context.fillStyle = strokeColor;
+    context.globalAlpha = Math.min(0.42, alpha * 0.45);
+    context.fill();
+
+    tracePolygonPath(context, px, py, 2.5, 4, 0);
+    context.fillStyle = "#ffffff";
+    context.globalAlpha = Math.min(0.95, alpha);
+    context.fill();
+  }
 }
 
 function DesktopOrbitalRadarMap({
@@ -411,6 +465,7 @@ function DesktopOrbitalRadarMap({
   const latestPropsRef = useRef(null);
   const [hoveredNodeId, setHoveredNodeId] = useState(null);
   const [focusedNodeId, setFocusedNodeId] = useState(null);
+  const [hoverHud, setHoverHud] = useState(null);
   const [graphRenderCycle, setGraphRenderCycle] = useState(0);
   const [panHints, setPanHints] = useState({
     left: false,
@@ -477,6 +532,78 @@ function DesktopOrbitalRadarMap({
     },
     [updatePanHints],
   );
+
+  const syncHoverHud = useCallback((targetId) => {
+    const props = latestPropsRef.current;
+    const activeHoverId = targetId ?? props?.hoveredNodeId;
+    if (!activeHoverId || activeHoverId === props?.selectedNodeId) {
+      setHoverHud((prev) => (prev === null ? prev : null));
+      return;
+    }
+
+    const canvas = canvasRef.current;
+    const graphData = canvas?.__graphData;
+    const { width, height } = viewportRef.current;
+    if (!graphData || !width || !height) {
+      setHoverHud((prev) => (prev === null ? prev : null));
+      return;
+    }
+
+    const node = graphData.nodeById?.get(activeHoverId);
+    if (!node || !Number.isFinite(node.x) || !Number.isFinite(node.y)) {
+      setHoverHud((prev) => (prev === null ? prev : null));
+      return;
+    }
+
+    const [sx, sy] = transformRef.current.apply([node.x, node.y]);
+    const hitR = node.orbitalHitRadius || 12;
+    const cardW = 216;
+    const cardH = 68;
+    const preferLeft = sx + hitR + 14 + cardW > width - 10;
+    const rawX = preferLeft ? sx - hitR - 14 - cardW : sx + hitR + 14;
+    const clampedX = Math.max(10, Math.min(width - cardW - 10, rawX));
+    const clampedY = Math.max(10, Math.min(height - cardH - 10, sy - cardH / 2));
+
+    const identity = node.orbitalIdentity || resolveWalletIdentity(node);
+    const label =
+      identity?.primaryName || String(node.label || node.shortAddr || node.id);
+    const val = Number(node.value);
+    const supply = Number(props?.currentSupply);
+    const sharePct =
+      Number.isFinite(supply) && supply > 0
+        ? ((Number.isFinite(val) ? val : 0) / supply) * 100
+        : Number.isFinite(Number(node.pct))
+          ? Number(node.pct)
+          : 0;
+    const linkStats = graphData.linkStatsByNode?.get(node.id) || {
+      inbound: 0,
+      outbound: 0,
+      total: 0,
+    };
+
+    const nextHud = {
+      id: node.id,
+      label,
+      shareText: `${sharePct.toFixed(sharePct >= 10 ? 1 : 2)}%`,
+      balanceText: `${formatCompactBalance(val)} ${props?.tokenSymbol || "SOUL"}`,
+      flowCount: linkStats.total,
+      inboundCount: linkStats.inbound,
+      outboundCount: linkStats.outbound,
+      x: Math.round(clampedX),
+      y: Math.round(clampedY),
+    };
+
+    setHoverHud((prev) =>
+      prev &&
+      prev.id === nextHud.id &&
+      Math.abs(prev.x - nextHud.x) <= 1 &&
+      Math.abs(prev.y - nextHud.y) <= 1 &&
+      prev.shareText === nextHud.shareText &&
+      prev.flowCount === nextHud.flowCount
+        ? prev
+        : nextHud,
+    );
+  }, []);
 
   const scheduleRedraw = useCallback(() => {
     if (renderFrameRef.current !== null) return;
@@ -649,6 +776,7 @@ function DesktopOrbitalRadarMap({
     const resetHover = () => {
       setHoveredNodeId(null);
       setFocusedNodeId(null);
+      syncHoverHud(null);
       latestPropsRef.current?.onNodeHover?.(null);
     };
 
@@ -701,13 +829,13 @@ function DesktopOrbitalRadarMap({
     const simLinks = links
       .filter(
         (link) =>
-          nodeIndex.has(getNodeId(link.source)) &&
-          nodeIndex.has(getNodeId(link.target)),
+          nodeIndex.has(getEndpointId(link.source)) &&
+          nodeIndex.has(getEndpointId(link.target)),
       )
       .map((link) => ({
         ...link,
-        source: getNodeId(link.source),
-        target: getNodeId(link.target),
+        source: getEndpointId(link.source),
+        target: getEndpointId(link.target),
       }));
     const isPathLayout =
       layoutMode === "path" &&
@@ -876,6 +1004,8 @@ function DesktopOrbitalRadarMap({
     }
 
     const linkIndex = new Map();
+    const linkStatsByNode = new Map();
+    const idleTopLinks = selectIdleOrbitalLinks(simLinks, 10);
     simLinks.forEach((link) => {
       const sourceId = link.source.id;
       const targetId = link.target.id;
@@ -883,11 +1013,24 @@ function DesktopOrbitalRadarMap({
       if (!linkIndex.has(targetId)) linkIndex.set(targetId, new Set());
       linkIndex.get(sourceId).add(targetId);
       linkIndex.get(targetId).add(sourceId);
+
+      if (!linkStatsByNode.has(sourceId)) {
+        linkStatsByNode.set(sourceId, { inbound: 0, outbound: 0, total: 0 });
+      }
+      if (!linkStatsByNode.has(targetId)) {
+        linkStatsByNode.set(targetId, { inbound: 0, outbound: 0, total: 0 });
+      }
+      linkStatsByNode.get(sourceId).outbound += 1;
+      linkStatsByNode.get(sourceId).total += 1;
+      linkStatsByNode.get(targetId).inbound += 1;
+      linkStatsByNode.get(targetId).total += 1;
     });
     canvas.__simulation = simulation;
     canvas.__graphData = {
       nodes: simNodes,
+      nodeById: nodeIndex,
       linkIndex,
+      linkStatsByNode,
       radiusScale: (node) => Math.max(8, node?.orbitalHitRadius || 10),
     };
 
@@ -1008,7 +1151,10 @@ function DesktopOrbitalRadarMap({
         ? 0.5
         : (Math.sin(performance.now() / 420) + 1) / 2;
 
-      // 1. Curved luminous Bezier transfer arcs + arrowheads
+      const isIdleRadar = !activeNodeId && !hasTrace;
+      const nowMs = performance.now();
+
+      // 1. Curved luminous Bezier transfer arcs + arrowheads + directional pulses
       simLinks.forEach((link, index) => {
         const sourceId = link.source.id;
         const targetId = link.target.id;
@@ -1021,6 +1167,12 @@ function DesktopOrbitalRadarMap({
         const linkKey = `${sourceId}->${targetId}`;
         const traceColor = traceLinkColorMap.get(linkKey);
         const isTraced = traceLinkSet.has(linkKey) || Boolean(traceColor);
+
+        // When idle (no hover, selection, or active trace), keep radar clean with only top-volume arcs softly drawn
+        if (isIdleRadar && !idleTopLinks.has(link)) {
+          return;
+        }
+
         const revealStart =
           graphStartedAt +
           GRAPH_REVEAL_LINK_DELAY_MS +
@@ -1028,7 +1180,7 @@ function DesktopOrbitalRadarMap({
         const reveal = getRevealProgress(
           revealStart,
           GRAPH_REVEAL_LINK_DURATION_MS,
-          performance.now(),
+          nowMs,
         );
         if (reveal <= 0) return;
 
@@ -1043,11 +1195,19 @@ function DesktopOrbitalRadarMap({
           ? Math.max(linkWidthActive ?? 2.2, 2.5)
           : connected
             ? (linkWidthActive ?? 2.2)
-            : (linkWidthBase ?? 1.1);
-        let alpha = reveal * (hasTrace && !isTraced ? 0.08 : 1);
+            : (linkWidthBase ?? 1.05);
+        let alpha = isIdleRadar
+          ? reveal * 0.45
+          : reveal * (hasTrace && !isTraced ? 0.08 : 1);
         if (isHoverMode && !connected) {
           alpha *= 0.2;
         }
+
+        const isActiveArc = Boolean((connected && activeNodeId) || isTraced);
+        const pulseProgress =
+          !prefersReducedMotion && isActiveArc && !isIdleRadar
+            ? ((nowMs / 1500 + index * 0.19) % 1)
+            : null;
 
         drawOrbitalLinkArc(
           context,
@@ -1058,9 +1218,12 @@ function DesktopOrbitalRadarMap({
           strokeColor,
           lineWidth,
           alpha,
-          Boolean(connected || isTraced),
+          !isIdleRadar && isActiveArc,
+          pulseProgress,
         );
       });
+
+      const labelCandidates = [];
 
       // 2. Tactical geometric wallet nodes (Hex / Diamond / Octagon / Spark — zero circles)
       simNodes.forEach((node) => {
@@ -1079,14 +1242,14 @@ function DesktopOrbitalRadarMap({
         const nodeReveal = getRevealProgress(
           nodeRevealStart,
           GRAPH_REVEAL_NODE_DURATION_MS,
-          performance.now(),
+          nowMs,
         );
         if (nodeReveal <= 0) return;
 
         const labelReveal = getRevealProgress(
           nodeRevealStart + 36,
           GRAPH_REVEAL_LABEL_DURATION_MS,
-          performance.now(),
+          nowMs,
         );
         let nodeOpacity = 1;
         if (hasTrace && !isTraced) nodeOpacity = 0.24;
@@ -1225,7 +1388,7 @@ function DesktopOrbitalRadarMap({
           context.stroke();
         }
 
-        // External telemetry labels (never stuffed inside small bubbles)
+        // Collect external telemetry labels for collision avoidance pass
         const showTelemetry =
           active ||
           node.isSearchRoot ||
@@ -1245,29 +1408,76 @@ function DesktopOrbitalRadarMap({
           const cleanLabel =
             rawLabel.length > 14 ? `${rawLabel.slice(0, 12)}…` : rawLabel;
           const parsedValue = Number(node?.value);
-          const share =
+          const sharePctNum =
             Number.isFinite(props.currentSupply) && props.currentSupply > 0
-              ? `${(((Number.isFinite(parsedValue) ? parsedValue : 0) / props.currentSupply) * 100).toFixed(2)}%`
-              : `${(Number.isFinite(Number(node?.pct)) ? Number(node.pct) : 0).toFixed(2)}%`;
-
-          const labelY = node.y + displayRadius + 11;
-          context.textAlign = "center";
-          context.textBaseline = "middle";
-          context.globalAlpha = nodeOpacity * labelReveal;
-          context.fillStyle = labelColor;
-          context.font = `${node.orbitalRing <= 0 || active ? 600 : 500} ${node.orbitalRing <= 0 ? 11 : 10}px Inter, system-ui, sans-serif`;
-          context.fillText(cleanLabel, node.x, labelY);
-
-          if (
+              ? ((Number.isFinite(parsedValue) ? parsedValue : 0) / props.currentSupply) * 100
+              : Number.isFinite(Number(node?.pct))
+                ? Number(node.pct)
+                : 0;
+          const share = `${sharePctNum.toFixed(2)}%`;
+          const showShare =
             active ||
             node.isSearchRoot ||
             node.orbitalRing <= 0 ||
-            labelDensityMode === "detailed"
-          ) {
-            context.fillStyle = pctColor;
-            context.font = "500 9.5px Inter, system-ui, sans-serif";
-            context.fillText(share, node.x, labelY + 12);
-          }
+            labelDensityMode === "detailed";
+          const font = `${node.orbitalRing <= 0 || active ? 600 : 500} ${node.orbitalRing <= 0 ? 11 : 10}px Inter, system-ui, sans-serif`;
+          context.font = font;
+          const measuredTitleWidth =
+            typeof context.measureText === "function"
+              ? context.measureText(cleanLabel).width
+              : cleanLabel.length * 6.4;
+          const measuredShareWidth = showShare
+            ? typeof context.measureText === "function"
+              ? context.measureText(share).width
+              : share.length * 5.6
+            : 0;
+          const basePriority =
+            active || node.isSearchRoot || isTraced
+              ? 120
+              : node.orbitalRing === 0
+                ? 50
+                : node.orbitalRing === 1
+                  ? 25
+                  : 10;
+
+          labelCandidates.push({
+            id: nodeId,
+            x: node.x,
+            y: node.y,
+            radius: displayRadius,
+            width: Math.max(measuredTitleWidth, measuredShareWidth) + 6,
+            height: showShare ? 24 : 13,
+            priority: basePriority + Math.min(9.99, sharePctNum / 10),
+            cleanLabel,
+            share,
+            showShare,
+            font,
+            alpha: nodeOpacity * labelReveal,
+          });
+        }
+      });
+
+      // 3. Render collision-free external telemetry labels above polygons
+      const placedLabels = resolveOrbitalLabelPlacements(labelCandidates, 4);
+      labelCandidates.forEach((candidate) => {
+        const placement = placedLabels.get(candidate.id);
+        if (!placement) return;
+
+        context.textAlign = placement.textAlign;
+        context.textBaseline = "middle";
+        context.globalAlpha = candidate.alpha;
+        context.fillStyle = labelColor;
+        context.font = candidate.font;
+        context.fillText(candidate.cleanLabel, placement.anchorX, placement.anchorY);
+
+        if (candidate.showShare) {
+          context.fillStyle = pctColor;
+          context.font = "500 9.5px Inter, system-ui, sans-serif";
+          context.fillText(
+            candidate.share,
+            placement.anchorX,
+            placement.anchorY + 12,
+          );
         }
       });
       context.globalAlpha = 1;
@@ -1343,6 +1553,7 @@ function DesktopOrbitalRadarMap({
         transformRef.current = event.transform;
         scheduleRedraw();
         schedulePanHintUpdate();
+        syncHoverHud();
       });
     zoomRef.current = zoom;
     d3.select(canvas).call(zoom).on("dblclick.zoom", null);
@@ -1386,10 +1597,12 @@ function DesktopOrbitalRadarMap({
     scheduleRedraw,
     selectedFillOpacity,
     selectedStrokeWidth,
+    syncHoverHud,
   ]);
 
   useEffect(() => {
     scheduleRedraw();
+    syncHoverHud();
   }, [
     selectedNodeId,
     hoveredNodeId,
@@ -1404,6 +1617,7 @@ function DesktopOrbitalRadarMap({
     currentSupply,
     tokenSymbol,
     scheduleRedraw,
+    syncHoverHud,
   ]);
 
   useEffect(() => {
@@ -1411,11 +1625,13 @@ function DesktopOrbitalRadarMap({
       typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (
-      prefersReducedMotion ||
-      !Array.isArray(moverNodeIds) ||
-      moverNodeIds.length === 0
-    ) {
+    const hasActiveFlowPulse =
+      Boolean(selectedNodeId || hoveredNodeId || focusedNodeId) ||
+      (Array.isArray(traceLinkKeys) && traceLinkKeys.length > 0) ||
+      (Array.isArray(tracePathHighlights) && tracePathHighlights.length > 0);
+    const hasMoverPulse =
+      Array.isArray(moverNodeIds) && moverNodeIds.length > 0;
+    if (prefersReducedMotion || (!hasMoverPulse && !hasActiveFlowPulse)) {
       return undefined;
     }
 
@@ -1430,7 +1646,15 @@ function DesktopOrbitalRadarMap({
         window.cancelAnimationFrame(rafId);
       }
     };
-  }, [moverNodeIds, scheduleRedraw]);
+  }, [
+    focusedNodeId,
+    hoveredNodeId,
+    moverNodeIds,
+    scheduleRedraw,
+    selectedNodeId,
+    traceLinkKeys,
+    tracePathHighlights,
+  ]);
 
   function getPointerPosition(event) {
     const canvas = canvasRef.current;
@@ -1469,6 +1693,7 @@ function DesktopOrbitalRadarMap({
   function updateHover(node) {
     const nextId = node?.id ?? null;
     setHoveredNodeId((currentId) => (currentId === nextId ? currentId : nextId));
+    syncHoverHud(nextId);
     latestPropsRef.current?.onNodeHover?.(node || null);
     if (canvasRef.current) {
       canvasRef.current.style.cursor = node ? "pointer" : "grab";
@@ -1691,6 +1916,29 @@ function DesktopOrbitalRadarMap({
         className="graph-render-overlay"
         aria-hidden="true"
       />
+      {hoverHud ? (
+        <div
+          className="orbital-hover-hud"
+          style={{ left: `${hoverHud.x}px`, top: `${hoverHud.y}px` }}
+          role="status"
+          aria-live="polite"
+        >
+          <div className="orbital-hover-hud-head">
+            <span className="orbital-hover-hud-name">{hoverHud.label}</span>
+            <span className="orbital-hover-hud-share">{hoverHud.shareText}</span>
+          </div>
+          <div className="orbital-hover-hud-meta">
+            <span>{hoverHud.balanceText}</span>
+            <span>
+              {hoverHud.flowCount}{" "}
+              {hoverHud.flowCount === 1 ? "flow" : "flows"}
+              {hoverHud.flowCount > 0
+                ? ` · ${hoverHud.inboundCount} in / ${hoverHud.outboundCount} out`
+                : ""}
+            </span>
+          </div>
+        </div>
+      ) : null}
       <div
         className={`map-pan-indicator map-pan-indicator-left ${panHints.left ? "is-visible" : ""}`}
       >

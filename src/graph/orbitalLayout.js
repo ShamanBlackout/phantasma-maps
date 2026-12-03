@@ -274,3 +274,159 @@ export function traceSparkPath(context, x, y, radius) {
   }
   context.closePath?.();
 }
+
+function getEndpointId(endpoint) {
+  return typeof endpoint === "object" ? endpoint?.id : endpoint;
+}
+
+function getLinkVolumeScore(link) {
+  const vol = Number(link?.transactionVolume);
+  if (Number.isFinite(vol) && vol > 0) return vol;
+  const val = Number(link?.value);
+  if (Number.isFinite(val) && val > 0) return val;
+  const count = Number(link?.txCount);
+  if (Number.isFinite(count) && count > 0) return count;
+  return 0;
+}
+
+/**
+ * Selects the top-volume links to display softly when the Orbital Radar is idle.
+ */
+export function selectIdleOrbitalLinks(simLinks = [], limit = 10) {
+  if (!Array.isArray(simLinks) || !simLinks.length || limit <= 0) {
+    return new Set();
+  }
+
+  const ranked = [...simLinks].sort((a, b) => {
+    const scoreDiff = getLinkVolumeScore(b) - getLinkVolumeScore(a);
+    if (scoreDiff !== 0) return scoreDiff;
+    const keyA = `${String(getEndpointId(a?.source) || "")}->${String(getEndpointId(a?.target) || "")}`;
+    const keyB = `${String(getEndpointId(b?.source) || "")}->${String(getEndpointId(b?.target) || "")}`;
+    return keyA.localeCompare(keyB);
+  });
+
+  return new Set(ranked.slice(0, limit));
+}
+
+function buildLabelAnchorBoxes(x, y, radius, width, height) {
+  const halfW = width / 2;
+  const halfH = height / 2;
+  const vertGap = radius + 6;
+  const horizGap = radius + 8;
+
+  return [
+    {
+      left: x - halfW,
+      top: y + vertGap,
+      right: x + halfW,
+      bottom: y + vertGap + height,
+      anchorX: x,
+      anchorY: y + vertGap + 6,
+      textAlign: "center",
+    },
+    {
+      left: x - halfW,
+      top: y - vertGap - height,
+      right: x + halfW,
+      bottom: y - vertGap,
+      anchorX: x,
+      anchorY: y - vertGap - height + 6,
+      textAlign: "center",
+    },
+    {
+      left: x + horizGap,
+      top: y - halfH,
+      right: x + horizGap + width,
+      bottom: y + halfH,
+      anchorX: x + horizGap,
+      anchorY: y - halfH + 6,
+      textAlign: "left",
+    },
+    {
+      left: x - horizGap - width,
+      top: y - halfH,
+      right: x - horizGap,
+      bottom: y + halfH,
+      anchorX: x - horizGap,
+      anchorY: y - halfH + 6,
+      textAlign: "right",
+    },
+  ];
+}
+
+function computeBoxOverlapArea(boxA, boxB, padding = 4) {
+  const overlapX = Math.max(
+    0,
+    Math.min(boxA.right + padding, boxB.right) -
+      Math.max(boxA.left - padding, boxB.left),
+  );
+  if (overlapX <= 0) return 0;
+  const overlapY = Math.max(
+    0,
+    Math.min(boxA.bottom + padding, boxB.bottom) -
+      Math.max(boxA.top - padding, boxB.top),
+  );
+  return overlapX * overlapY;
+}
+
+/**
+ * Resolves non-overlapping 2D label anchor positions for Orbital Radar nodes.
+ * High-priority labels (priority >= 100) are always retained; lower-priority
+ * labels are shifted to free slots or skipped when all 4 cardinal slots collide.
+ */
+export function resolveOrbitalLabelPlacements(candidates = [], padding = 4) {
+  const placed = new Map();
+  if (!Array.isArray(candidates) || !candidates.length) {
+    return placed;
+  }
+
+  const ordered = [...candidates].sort((a, b) => {
+    const priorityDiff = (Number(b?.priority) || 0) - (Number(a?.priority) || 0);
+    if (priorityDiff !== 0) return priorityDiff;
+    return String(a?.id || "").localeCompare(String(b?.id || ""));
+  });
+
+  const placedBoxes = [];
+
+  ordered.forEach((candidate) => {
+    const id = String(candidate?.id || "");
+    if (!id) return;
+    const width = Math.max(12, Number(candidate?.width) || 40);
+    const height = Math.max(12, Number(candidate?.height) || 14);
+    const radius = Math.max(4, Number(candidate?.radius) || 10);
+    const x = Number(candidate?.x) || 0;
+    const y = Number(candidate?.y) || 0;
+    const priority = Number(candidate?.priority) || 0;
+
+    const slots = buildLabelAnchorBoxes(x, y, radius, width, height);
+    let chosen = null;
+    let bestOverlap = Infinity;
+
+    for (const slot of slots) {
+      let totalOverlap = 0;
+      for (const existing of placedBoxes) {
+        totalOverlap += computeBoxOverlapArea(slot, existing, padding);
+      }
+      if (totalOverlap === 0) {
+        chosen = slot;
+        bestOverlap = 0;
+        break;
+      }
+      if (totalOverlap < bestOverlap) {
+        bestOverlap = totalOverlap;
+        chosen = slot;
+      }
+    }
+
+    if (bestOverlap > 0 && priority < 100) {
+      return;
+    }
+
+    if (chosen) {
+      placedBoxes.push(chosen);
+      placed.set(id, { id, ...chosen });
+    }
+  });
+
+  return placed;
+}

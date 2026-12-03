@@ -1,4 +1,4 @@
-export const DEFAULT_SATURN_SWAP_BASE_URL = "https://ops.saturnx.cc/go/swap";
+export const DEFAULT_SATURN_SWAP_BASE_URL = "https://ops.saturnx.cc/trade";
 export const VALID_SATURN_SYMBOL_PATTERN = /^[A-Z0-9._-]{1,24}$/;
 
 export function isValidSaturnSymbol(symbol) {
@@ -53,18 +53,18 @@ export function buildSaturnSwapUrl(
     return null;
   }
 
-  let fromSymbol = null;
+  let toSymbol = null;
   if (symbol !== "SOUL" && confirmedSet.has("SOUL")) {
-    fromSymbol = "SOUL";
+    toSymbol = "SOUL";
   } else if (symbol !== "KCAL" && confirmedSet.has("KCAL")) {
-    fromSymbol = "KCAL";
+    toSymbol = "KCAL";
   }
 
   parsedUrl.search = "";
-  if (fromSymbol) {
-    parsedUrl.searchParams.set("from", fromSymbol);
+  parsedUrl.searchParams.set("from", symbol);
+  if (toSymbol) {
+    parsedUrl.searchParams.set("to", toSymbol);
   }
-  parsedUrl.searchParams.set("to", symbol);
 
   return parsedUrl.toString();
 }
