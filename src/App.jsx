@@ -155,7 +155,7 @@ export default function App() {
   const usdFilterRef = useRef(null);
   const selectedNodeActivityCacheRef = useRef(new Map());
   const [selectedNode, setSelectedNode] = useState(null);
-  const [hoveredNode, setHoveredNode] = useState(null);
+  const [, setHoveredNode] = useState(null);
   const [isTransfersModalOpen, setIsTransfersModalOpen] = useState(false);
   const [copiedAddress, setCopiedAddress] = useState(null);
   const [copiedTxHash, setCopiedTxHash] = useState(null);
@@ -1633,9 +1633,6 @@ export default function App() {
   const resolvedSelectedNode = selectedNode
     ? nodeById.get(selectedNode.id) || selectedNode
     : null;
-  const resolvedHoveredNode = hoveredNode
-    ? nodeById.get(hoveredNode.id) || hoveredNode
-    : null;
 
   function buildTraceOptionLabel(node) {
     const primaryLabel = String(
@@ -2173,7 +2170,6 @@ export default function App() {
     }
   }
 
-  const infoNode = resolvedHoveredNode || resolvedSelectedNode;
   const currentSupplyBase = Number(activeTokenInfo.currentSupply) || 0;
 
   const loadingThemeStyle = useMemo(() => {
@@ -2585,6 +2581,22 @@ export default function App() {
   const renderedGraphLinks =
     traceRenderableDbPathsGraph?.links || filteredLinks;
   const hasTraceDbPathsGraph = Boolean(traceRenderableDbPathsGraph);
+
+  const selectedNodeFlowCount = useMemo(() => {
+    const targetId = String(resolvedSelectedNode?.id || "").trim();
+    if (!targetId || !Array.isArray(renderedGraphLinks)) return 0;
+    let count = 0;
+    renderedGraphLinks.forEach((link) => {
+      const sourceId =
+        typeof link?.source === "object" ? link.source?.id : link?.source;
+      const destId =
+        typeof link?.target === "object" ? link.target?.id : link?.target;
+      if (sourceId === targetId || destId === targetId) {
+        count += 1;
+      }
+    });
+    return count;
+  }, [renderedGraphLinks, resolvedSelectedNode?.id]);
 
   useEffect(() => {
     if (!selectedNode) return;
@@ -3651,30 +3663,6 @@ export default function App() {
               </div>
             </div>
           ) : null}
-          {!isMobileViewport && infoNode && (
-            <div className="map-hover-info is-active">
-              <div className="map-hover-title">{infoNode.label}</div>
-              <div className="map-hover-addr-full">{infoNode.id}</div>
-              <div className="map-hover-row">
-                <span>Share</span>
-                <strong>
-                  {fmtSharePct(infoNode.value, currentSupplyBase, infoNode.pct)}
-                </strong>
-              </div>
-              <div className="map-hover-row">
-                <span>Amount</span>
-                <strong>
-                  {infoNode.value.toLocaleString()} {activeTokenInfo.name}
-                </strong>
-              </div>
-              <div className="map-hover-row">
-                <span>Type</span>
-                <strong>
-                  {HOLDER_TYPES[infoNode.type]?.label || infoNode.type}
-                </strong>
-              </div>
-            </div>
-          )}
           {resolvedSelectedNode && (!isMobileViewport || isMobileInspectOpen) ? (
             <div
               className="map-sheet-scrim"
@@ -3758,6 +3746,9 @@ export default function App() {
                       currentSupplyBase,
                       resolvedSelectedNode.pct,
                     )}
+                    {selectedNodeFlowCount > 0
+                      ? ` · ${selectedNodeFlowCount} ${selectedNodeFlowCount === 1 ? "flow" : "flows"}`
+                      : ""}
                   </span>
                 </span>
                 <button
@@ -3805,7 +3796,7 @@ export default function App() {
           ) : null}
           <div className="map-hint">
             <span className="map-hint-text">
-              Scroll to zoom · Drag to pan · Click a bubble for details
+              Scroll to zoom · Drag to pan · Click a wallet for details
             </span>
             {footerMapStatus ? (
               <span className="map-hint-text map-hint-status">

@@ -1640,7 +1640,7 @@ test("renders safe Saturn swap deep link under token header only for confirmed S
   });
   expect(swapLink).toHaveAttribute(
     "href",
-    "https://ops.saturnx.cc/go/swap?from=KCAL&to=SOUL",
+    "https://ops.saturnx.cc/trade?from=SOUL&to=KCAL",
   );
   expect(swapLink).toHaveAttribute("target", "_blank");
   expect(swapLink).toHaveAttribute("rel", "noopener noreferrer");

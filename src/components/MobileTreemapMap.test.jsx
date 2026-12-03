@@ -231,4 +231,54 @@ describe("MobileTreemapMap", () => {
       unmount();
     },
   );
+
+  it("filters and expands a selected cluster pill cleanly while preserving vertical scroll", async () => {
+    const nodes = [
+      { id: "kucoin", label: "KuCoin", value: 800, type: "dominant" },
+      {
+        id: "S3dCxj4CLFc5WsFwDMuzP85dygnRzsWo7NVaecHurU2VmMA",
+        label: "Saturn Vault",
+        value: 500,
+        type: "major",
+      },
+      { id: "whale-1", label: "Whale #1", value: 250, type: "large" },
+      { id: "holder-1", label: "P2K1...xyz", value: 12, type: "minor" },
+    ];
+
+    const { unmount } = render(
+      <MobileTreemapMap
+        nodes={nodes}
+        links={[]}
+        onNodeClick={vi.fn()}
+        onNodeHover={vi.fn()}
+        selectedNodeId={null}
+        currentSupply={2000}
+        colorTheme="dark"
+      />,
+    );
+
+    const canvas = screen.getByRole("application", {
+      name: /interactive wallet treemap/i,
+    });
+    const allBtn = screen.getByRole("button", { name: /^All\s*4$/i });
+    const dexBtn = screen.getByRole("button", { name: /^DEX\s*1$/i });
+    expect(allBtn).toHaveAttribute("aria-pressed", "true");
+    expect(dexBtn).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(dexBtn);
+    await waitFor(() => {
+      expect(canvas.__treemapData.groups).toHaveLength(1);
+      expect(canvas.__treemapData.groups[0].key).toBe("dex_contracts");
+    });
+    expect(dexBtn).toHaveAttribute("aria-pressed", "true");
+    expect(canvas.style.touchAction).toBe("pan-y pinch-zoom");
+
+    fireEvent.click(allBtn);
+    await waitFor(() => {
+      expect(canvas.__treemapData.groups).toHaveLength(4);
+    });
+    expect(allBtn).toHaveAttribute("aria-pressed", "true");
+
+    unmount();
+  });
 });

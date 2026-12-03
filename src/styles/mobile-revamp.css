@@ -40,6 +40,8 @@
     min-height: 0;
     max-height: none;
     width: 100%;
+    display: flex;
+    flex-direction: column;
     border-bottom: none;
   }
 
@@ -51,9 +53,76 @@
     touch-action: none;
   }
 
-  .mobile-treemap-shell {
+  .mobile-treemap-root {
     width: 100%;
-    height: 100%;
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .mobile-treemap-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    flex-shrink: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    border-bottom: 1px solid rgba(var(--accent-rgb), 0.16);
+    background: rgba(6, 10, 22, 0.88);
+    z-index: 6;
+  }
+
+  .mobile-treemap-filter-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-treemap-filter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 26px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(var(--accent-rgb), 0.24);
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(220, 236, 255, 0.84);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition:
+      background 0.16s ease,
+      border-color 0.16s ease,
+      color 0.16s ease;
+  }
+
+  .mobile-treemap-filter-pill.is-active {
+    background: rgba(var(--accent-rgb), 0.2);
+    border-color: rgba(var(--accent-rgb), 0.62);
+    color: #ffffff;
+  }
+
+  .mobile-treemap-filter-count {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mobile-treemap-shell {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    height: auto;
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
@@ -212,12 +281,24 @@
     align-items: center;
     gap: 6px;
     min-height: 34px;
-    padding: 4px 8px;
+    padding: 4px 20px 4px 8px;
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
     flex-shrink: 0;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      #000 0%,
+      #000 calc(100% - 18px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      #000 0%,
+      #000 calc(100% - 18px),
+      transparent 100%
+    );
   }
 
   .app-shell-bar::-webkit-scrollbar {
@@ -302,17 +383,34 @@
   }
 
   .map-live-insight-bar {
-    top: 6px;
-    padding: 4px 8px;
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none;
+    order: -2;
+    flex-shrink: 0;
+    width: calc(100% - 12px);
+    max-width: none;
+    margin: 4px 6px 2px;
+    padding: 5px 10px;
     gap: 6px;
+    border-radius: 10px;
     font-size: 11px;
-    max-width: calc(100% - 16px);
   }
 
   .map-global-filter-chips {
-    top: 42px;
-    left: 8px;
-    right: 8px;
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    order: -1;
+    flex-shrink: 0;
+    padding: 4px 8px;
+  }
+
+  .map-global-filter-chips:empty {
+    display: none;
+    padding: 0;
   }
 
   .app-shell-popout {
@@ -325,7 +423,7 @@
   }
 
   .map-trace-tool-wrap {
-    top: 44px;
+    top: 46px;
     left: 10px;
     right: 10px;
     max-height: calc(100% - 114px);
@@ -471,6 +569,24 @@
     touch-action: pan-y;
     max-height: 76dvh;
     overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(var(--accent-rgb), 0.24) transparent;
+  }
+
+  .map-selected-info::-webkit-scrollbar,
+  .stats-panel:not(.is-collapsed)::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  .map-selected-info::-webkit-scrollbar-track,
+  .stats-panel:not(.is-collapsed)::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .map-selected-info::-webkit-scrollbar-thumb,
+  .stats-panel:not(.is-collapsed)::-webkit-scrollbar-thumb {
+    background: rgba(var(--accent-rgb), 0.24);
+    border-radius: 999px;
   }
 
   /* Slide-up StatsPanel Drawer + Scrim */
@@ -500,6 +616,8 @@
     border-top: 1px solid rgba(var(--accent-rgb), 0.38);
     border-radius: 18px 18px 0 0;
     overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(var(--accent-rgb), 0.24) transparent;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     padding: 12px 12px calc(16px + env(safe-area-inset-bottom));
@@ -553,6 +671,16 @@
   .app-root.theme-light .stats-panel:not(.is-collapsed) {
     border-top-color: rgba(24, 28, 34, 0.26);
     box-shadow: 0 -14px 36px rgba(24, 28, 34, 0.22);
+    scrollbar-color: rgba(24, 28, 34, 0.22) transparent;
+  }
+
+  .app-root.theme-light .map-selected-info {
+    scrollbar-color: rgba(24, 28, 34, 0.22) transparent;
+  }
+
+  .app-root.theme-light .map-selected-info::-webkit-scrollbar-thumb,
+  .app-root.theme-light .stats-panel:not(.is-collapsed)::-webkit-scrollbar-thumb {
+    background: rgba(24, 28, 34, 0.22);
   }
 
   .saturn-trade-banner {

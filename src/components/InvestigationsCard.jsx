@@ -1,7 +1,7 @@
 const INVESTIGATION_ITEMS = [
   {
     key: "inspectWhale",
-    label: "Click any whale bubble to inspect its share",
+    label: "Click any whale wallet to inspect its share",
   },
   {
     key: "exploreNetwork",
