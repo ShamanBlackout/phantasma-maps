@@ -3,6 +3,7 @@ import Header from "./components/Header";
 import BubbleMap from "./components/BubbleMap";
 import StatsPanel from "./components/StatsPanel";
 import TransactionsModal from "./components/TransactionsModal";
+import AnalyticsModal from "./components/AnalyticsModal";
 import SelectedNodeCard from "./components/SelectedNodeCard";
 import AppShellBar from "./components/AppShellBar";
 import SavedViewsPopout from "./components/SavedViewsPopout";
@@ -50,6 +51,8 @@ import {
   shortenAddress,
 } from "./graph/graphData";
 import {
+  fetchTokenFlowAnalytics,
+  fetchTokenHealthAnalytics,
   fetchTransactionsPageForAddress as fetchTransactionsPageForAddressFromApi,
 } from "./api/mapsApi";
 import { HOLDER_TYPES, MOCK_TOKEN_SYMBOLS, TOKEN_INFO } from "./data/mockData";
@@ -129,6 +132,7 @@ import "./styles/ux-improvements.css";
 import "./styles/onboarding.css";
 import "./styles/theme-skins.css";
 import "./styles/mobile-revamp.css";
+import "./styles/analytics-modal.css";
 
 export default function App() {
   const initialUrlParams = useMemo(() => readUrlParams(), []);
@@ -136,6 +140,7 @@ export default function App() {
   const commandButtonRef = useRef(null);
   const savedViewsButtonRef = useRef(null);
   const compareButtonRef = useRef(null);
+  const analyticsButtonRef = useRef(null);
   const exportPresetsButtonRef = useRef(null);
   const diagnosticsButtonRef = useRef(null);
   const traceToggleButtonRef = useRef(null);
@@ -478,6 +483,13 @@ export default function App() {
   const [traceSearchNonce, setTraceSearchNonce] = useState(0);
   const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState(false);
   const [isCompareModeOpen, setIsCompareModeOpen] = useState(false);
+  const [isAnalyticsOpen, setIsAnalyticsOpen] = useState(false);
+  const [analyticsActiveTab, setAnalyticsActiveTab] = useState("health");
+  const [analyticsWindowDays, setAnalyticsWindowDays] = useState(30);
+  const [analyticsCache, setAnalyticsCache] = useState({});
+  const [isAnalyticsLoading, setIsAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState("");
+  const [analyticsRefreshNonce, setAnalyticsRefreshNonce] = useState(0);
   const [compareTokenSymbol, setCompareTokenSymbol] = useState("");
   const [currentSnapshotStatus, setCurrentSnapshotStatus] = useState("");
   const [compareSnapshotStatus, setCompareSnapshotStatus] = useState("");
@@ -2240,6 +2252,10 @@ export default function App() {
       setIsCompareModeOpen(false);
       return true;
     }
+    if (isAnalyticsOpen) {
+      setIsAnalyticsOpen(false);
+      return true;
+    }
     if (isDiagnosticsOpen) {
       setIsDiagnosticsOpen(false);
       return true;
@@ -2272,6 +2288,7 @@ export default function App() {
     return false;
   }, [
     closeTransfersModal,
+    isAnalyticsOpen,
     isCommandPaletteOpen,
     isCompareModeOpen,
     isDiagnosticsOpen,
@@ -2327,6 +2344,124 @@ export default function App() {
     },
     [isMobileViewport, markInvestigationDone],
   );
+
+  const currentAnalyticsCacheKey = `${String(selectedTokenSymbol || "").trim().toUpperCase()}:${analyticsWindowDays}`;
+  const currentAnalyticsData = analyticsCache[currentAnalyticsCacheKey] || null;
+  const statsPanelAnalyticsSummary = useMemo(() => {
+    const tokenKey = String(selectedTokenSymbol || "").trim().toUpperCase();
+    return (
+      analyticsCache[`${tokenKey}:30`] ||
+      analyticsCache[`${tokenKey}:${analyticsWindowDays}`] ||
+      null
+    );
+  }, [analyticsCache, analyticsWindowDays, selectedTokenSymbol]);
+
+  useEffect(() => {
+    const tokenKey = String(selectedTokenSymbol || "").trim().toUpperCase();
+    if (!isAnalyticsOpen || !tokenKey) return undefined;
+
+    let isCancelled = false;
+    const cacheKey = `${tokenKey}:${analyticsWindowDays}`;
+    setIsAnalyticsLoading(true);
+    setAnalyticsError("");
+
+    Promise.allSettled([
+      fetchTokenHealthAnalytics(
+        MAPS_API_BASE_URL,
+        MAPS_API_REQUEST_TIMEOUT_MS,
+        tokenKey,
+        analyticsWindowDays,
+      ),
+      fetchTokenFlowAnalytics(
+        MAPS_API_BASE_URL,
+        MAPS_API_REQUEST_TIMEOUT_MS,
+        tokenKey,
+        analyticsWindowDays,
+        30,
+      ),
+    ]).then(([healthOutcome, flowsOutcome]) => {
+      if (isCancelled) return;
+
+      const health =
+        healthOutcome.status === "fulfilled" ? healthOutcome.value : null;
+      const flows =
+        flowsOutcome.status === "fulfilled" ? flowsOutcome.value : null;
+
+      if (health || flows) {
+        setAnalyticsCache((prev) => ({
+          ...prev,
+          [cacheKey]: {
+            health: health || prev[cacheKey]?.health || null,
+            flows: flows || prev[cacheKey]?.flows || null,
+          },
+        }));
+      }
+
+      if (!health && !flows) {
+        const firstReason =
+          healthOutcome.status === "rejected"
+            ? healthOutcome.reason
+            : flowsOutcome.status === "rejected"
+              ? flowsOutcome.reason
+              : null;
+        setAnalyticsError(
+          firstReason?.message ||
+            "Analytics endpoints unavailable — ensure the API server has been restarted.",
+        );
+      } else {
+        setAnalyticsError("");
+      }
+
+      setIsAnalyticsLoading(false);
+    });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [
+    analyticsRefreshNonce,
+    analyticsWindowDays,
+    isAnalyticsOpen,
+    selectedTokenSymbol,
+  ]);
+
+  const handleOpenAnalyticsTab = useCallback((tabKey = "health") => {
+    if (tabKey === "health" || tabKey === "flows") {
+      setAnalyticsActiveTab(tabKey);
+    }
+    setIsAnalyticsOpen(true);
+    triggerMotionCue("modal");
+  }, [triggerMotionCue]);
+
+  function handleAnalyticsLocateAddress(address) {
+    const cleanAddress = String(address || "").trim();
+    if (!cleanAddress) return;
+    setIsAnalyticsOpen(false);
+    const existingNode = nodeById.get(cleanAddress);
+    if (existingNode) {
+      handleSelectAndFocusNode(existingNode);
+      return;
+    }
+    handleShowNodeConnections(cleanAddress);
+  }
+
+  function handleAnalyticsOpenAddressTx(address, label = "") {
+    const cleanAddress = String(address || "").trim();
+    if (!cleanAddress) return;
+    setIsAnalyticsOpen(false);
+    const existingNode = nodeById.get(cleanAddress);
+    setSelectedNode(
+      existingNode || {
+        id: cleanAddress,
+        label: String(label || "").trim() || cleanAddress,
+        value: 0,
+        pct: 0,
+        type: "minor",
+      },
+    );
+    setIsTransfersModalOpen(true);
+    triggerMotionCue("modal");
+  }
 
   const handleToggleWatchlist = useCallback(
     (node) => {
@@ -3347,6 +3482,9 @@ export default function App() {
         commandButtonRef={commandButtonRef}
         commandPaletteButtonLabel={commandPaletteButtonLabel}
         compareButtonRef={compareButtonRef}
+        analyticsButtonRef={analyticsButtonRef}
+        isAnalyticsOpen={isAnalyticsOpen}
+        onOpenAnalytics={() => handleOpenAnalyticsTab(analyticsActiveTab)}
         diagnosticsButtonRef={diagnosticsButtonRef}
         exportPresetsButtonRef={exportPresetsButtonRef}
         isDiagnosticsOpen={isDiagnosticsOpen}
@@ -3957,6 +4095,9 @@ export default function App() {
             setIsTraceToolOpen(true);
           }}
           onTryCompare={() => setIsCompareModeOpen(true)}
+          analyticsHealthSummary={statsPanelAnalyticsSummary?.health || null}
+          analyticsFlowsSummary={statsPanelAnalyticsSummary?.flows || null}
+          onOpenAnalyticsTab={handleOpenAnalyticsTab}
         />
       </div>
       <TransactionsModal
@@ -4024,6 +4165,25 @@ export default function App() {
         setTransactionPage={setTransactionPage}
         transactionPage={transactionPage}
         totalTransactionCount={totalTransactionCount}
+      />
+      <AnalyticsModal
+        isOpen={isAnalyticsOpen}
+        onClose={() => setIsAnalyticsOpen(false)}
+        selectedTokenSymbol={selectedTokenSymbol}
+        tokenIconUrl={activeTokenInfo.iconUrl}
+        hasOnChainIcon={Boolean(tokenIconSet?.has(selectedTokenSymbol))}
+        tokenPrice={activeTokenInfo.price}
+        activeTab={analyticsActiveTab}
+        onTabChange={setAnalyticsActiveTab}
+        windowDays={analyticsWindowDays}
+        onWindowDaysChange={setAnalyticsWindowDays}
+        healthData={currentAnalyticsData?.health || null}
+        flowsData={currentAnalyticsData?.flows || null}
+        isLoading={isAnalyticsLoading}
+        errorMessage={analyticsError}
+        onRetry={() => setAnalyticsRefreshNonce((n) => n + 1)}
+        onLocateAddress={handleAnalyticsLocateAddress}
+        onOpenAddressTransactions={handleAnalyticsOpenAddressTx}
       />
       <ToastBanner message={toastMessage} />
     </div>

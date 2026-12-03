@@ -12,8 +12,11 @@ export default function AppShellBar({
   commandButtonRef,
   commandPaletteButtonLabel,
   compareButtonRef,
+  analyticsButtonRef,
   diagnosticsButtonRef,
   exportPresetsButtonRef,
+  isAnalyticsOpen = false,
+  onOpenAnalytics,
   isDiagnosticsOpen = false,
   isExportPresetsOpen = false,
   isGraphEnrichmentEnabled,
@@ -249,6 +252,17 @@ export default function AppShellBar({
           title="Compare this token snapshot with another token"
         >
           Compare
+        </button>
+        <button
+          type="button"
+          ref={analyticsButtonRef}
+          className={`app-shell-action-btn ${isAnalyticsOpen ? "is-active" : ""}`}
+          onClick={() => onOpenAnalytics?.()}
+          aria-label="Open token analytics"
+          aria-pressed={isAnalyticsOpen}
+          title="Open token health, DEX buy/sell & exchange flow analytics"
+        >
+          Analytics
         </button>
         <button
           type="button"
