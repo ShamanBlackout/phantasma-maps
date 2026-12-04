@@ -282,6 +282,114 @@ describe("AnalyticsModal", () => {
     );
   });
 
+  test("renders Network & Overlap tab with cross-token overlap, centrality hubs, smart money jump, and label shifts", () => {
+    const onIncludeContractsChange = vi.fn();
+    const onSwitchToken = vi.fn();
+    const onSwitchTokenAndLocateAddress = vi.fn();
+    const onLocateAddress = vi.fn();
+    const onOpenAddressTransactions = vi.fn();
+
+    const SAMPLE_NETWORK = {
+      tokenSymbol: "SOUL",
+      includeContracts: false,
+      baseHolderCount: 1000,
+      multiTokenHolderCount: 750,
+      multiTokenSharePct: 75.0,
+      overlapPairs: [
+        {
+          tokenSymbol: "KCAL",
+          sharedHolders: 700,
+          otherTokenHolders: 1400,
+          baseOverlapPct: 70.0,
+          jaccardPct: 41.2,
+          sharedBaseBalance: 500000,
+          sharedBaseSupplyPct: 50.0,
+        },
+      ],
+      smartMoneyHolders: [
+        {
+          address: "P2KSmartWhale111111111111111111111",
+          label: "Whale Accumulator",
+          labelType: "whale_accumulator",
+          baseBalance: 250000,
+          baseSharePct: 25.0,
+          tokenCount: 3,
+          otherTokens: [{ tokenSymbol: "TAZ", balance: 12000 }],
+        },
+      ],
+      centrality: {
+        totalConnectedNodes: 320,
+        topNodes: [
+          {
+            address: "P2KCenterHub1111111111111111111111",
+            label: "Hub",
+            labelType: "hub",
+            balance: 180000,
+            degree: 120,
+            totalVolume: 900000,
+            twoHopReach: 410,
+            pageRankScore: 0.08,
+            centralityScore: 98.5,
+            rank: 1,
+          },
+        ],
+      },
+      labelTransitions: [
+        {
+          id: "44",
+          address: "P2KCenterHub1111111111111111111111",
+          previousLabel: "Accumulator",
+          previousLabelType: "accumulator",
+          newLabel: "Hub",
+          newLabelType: "hub",
+          labelSource: "heuristic_rubric_v2",
+          labelConfidence: 0.99,
+          changedAt: "2026-12-01T17:09:40.000Z",
+        },
+      ],
+    };
+
+    render(
+      <AnalyticsModal
+        isOpen
+        selectedTokenSymbol="SOUL"
+        activeTab="network"
+        networkData={SAMPLE_NETWORK}
+        includeContracts={false}
+        onIncludeContractsChange={onIncludeContractsChange}
+        onSwitchToken={onSwitchToken}
+        onSwitchTokenAndLocateAddress={onSwitchTokenAndLocateAddress}
+        onLocateAddress={onLocateAddress}
+        onOpenAddressTransactions={onOpenAddressTransactions}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Multi-Token Holders")).toBeInTheDocument();
+    expect(screen.getByText("Cross-Token Holder Overlap")).toBeInTheDocument();
+    expect(screen.getByText("Network Centrality & Key Hubs")).toBeInTheDocument();
+    expect(screen.getByText("98.5")).toBeInTheDocument();
+    expect(screen.getByText("Accumulator")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Include contracts" }));
+    expect(onIncludeContractsChange).toHaveBeenCalledWith(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch" }));
+    expect(onSwitchToken).toHaveBeenCalledWith("KCAL");
+
+    fireEvent.click(screen.getByRole("button", { name: /TAZ ·/i }));
+    expect(onSwitchTokenAndLocateAddress).toHaveBeenCalledWith(
+      "TAZ",
+      "P2KSmartWhale111111111111111111111",
+    );
+
+    const locateButtons = screen.getAllByRole("button", { name: "Locate" });
+    fireEvent.click(locateButtons[1]); // 0 is transition item, 1 is centrality hub
+    expect(onLocateAddress).toHaveBeenCalledWith(
+      "P2KCenterHub1111111111111111111111",
+    );
+  });
+
   test("renders friendly error banner and Retry callback", () => {
     const onRetry = vi.fn();
 

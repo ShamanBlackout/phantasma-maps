@@ -1,7 +1,7 @@
 PHANTASMA-MAPS(1)
 
 NAME
-phantasma-maps - React and D3 holder-map explorer for Phantasma token distribution, wallet relationships, live token metadata, and backend sync state.
+phantasma-maps - React and D3 token holder-map explorer for Phantasma token distribution, directional wallet relationships, analytics, live token metadata, and backend sync state.
 
 SYNOPSIS
 npm install
@@ -11,28 +11,35 @@ npm run start:prod
 npm run build:prod
 
 DESCRIPTION
-phantasma-maps is a single-page React application that renders a token holder graph as an interactive bubble map. The UI is designed around three concurrent data streams:
+phantasma-maps is a single-page React application that visualizes Phantasma token distribution and wallet relationships across dual viewport-adapted canvases fed by concurrent data streams:
 
-    1. Token graph data from the PhantasmaMaps API.
-    2. Token metadata and live market pricing.
+    1. Token graph, directional wallet connections, and analytics intelligence from the PhantasmaMaps API.
+    2. Server-side token metadata, multi-source pricing, and live Saturn DEX trades.
     3. Backend sync status for the chain ingestion pipeline.
 
     The application prefers live API data. If the API is unavailable at runtime, the app can fall back to structured mock datasets defined in src/data/mockData.js. The fallback is intended for resilience during development, not as a source of truth.
 
-    The main screen is composed of three functional regions:
+    The main screen is composed of these functional regions:
 
-    1. Header: search, theme selection, block-sync status, and price display.
-    2. Bubble map: D3-driven graph visualization with hover, selection, drag, zoom, and fit-to-view behavior.
-    3. Stats panel: token metadata, legend filtering, holder summaries, selected-node details, and connection controls.
+    1. Saturn trade banner: live Saturn DEX trade ticker with a direct Swap on Saturn deep link for the active token.
+    2. Header: search, theme skin selector, block-sync status badge, and active token price display.
+    3. App shell bar: view context indicator, Analytics trigger, Compare mode, Saved Views, Trace Paths, Enhance graph, and a More menu (Export Presets, Diagnostics, Command Palette).
+    4. Map canvas:
+       - Desktop (> 768px): Concentric Orbital Radar with Tactical Polygon Nodes (src/components/BubbleMap.jsx, src/graph/orbitalLayout.js), directed transfer arcs with lateral separation for opposing flows, hover, selection, drag, zoom, and fit-to-view behavior.
+       - Mobile (<= 768px): Finviz-style Treemap + Transfer Flow Overlay (src/components/MobileTreemapMap.jsx, src/graph/treemapLayout.js) with native vertical scrolling at 1x zoom, pinch-to-zoom, cluster filter pills, and a non-blocking bottom selection dock (full details sheet opens on Details).
+    5. Stats panel: token metadata summary, side-by-side Analytics shortcut pills (Token Health, DEX & Flows), legend filtering, top holders, and selected-node Wallet Intelligence card.
 
 INTERACTION MODEL
-The top shell now includes fast-access controls for command/search workflows and advanced analysis features:
+The top shell provides fast-access controls for search, visualization, and deep analysis workflows:
 
-    1. Command palette for high-frequency actions.
-    2. Saved views for restoring named analysis context.
-    3. Compare mode for token snapshot comparison.
-    4. Export presets for visible graph, holders, and filtered transaction datasets.
-    5. Diagnostics panel for source/sync/update details.
+    1. Command palette (Ctrl+K) for high-frequency actions.
+    2. Analytics modal (3 tabs: Token Health, Exchange & DEX Flows, Network & Overlap).
+    3. Wallet Intelligence inside the selected-node card: Centrality/Rank/Partners strip, clickable Also holds cross-token portfolio chips, collapsible Label history, 30-day activity sparkline, watchlist starring, custom wallet aliases, and Transaction History modal.
+    4. Trace paths tool for tracing directed multi-hop fund flows between source and destination wallets.
+    5. Saved views for restoring named analysis context.
+    6. Compare mode for token snapshot comparison.
+    7. More menu housing Export presets (visible graph, holders, and filtered transactions) and Diagnostics panel (source/sync/update details).
+    8. Saturn DEX deep links pointing to https://ops.saturnx.cc/trade?from=<selected>&to=<counterpart>.
 
     Header sync intentionally shows high-level health/status only. Detailed diagnostics are shown in the Diagnostics panel rather than duplicated in the header.
 
@@ -50,51 +57,58 @@ RUNTIME OVERVIEW
 Application startup proceeds in this order:
 
     1. React mounts App from src/index.jsx.
-    2. App reads localStorage for the persisted theme, selected token, and stats-panel state.
-    3. App requests the tracked token list from GET /tokens.
+    2. App reads localStorage for the persisted theme skin, selected token, watchlist, custom aliases, and panel state.
+    3. App requests the tracked token list (including Saturn-listed symbols) from GET /tokens.
     4. App requests metadata for the selected token from GET /tokens/:symbol/metadata.
     5. App requests graph data from either:
-    	 GET /graph/token/:symbol
-    	 or
-    	 GET /graph/address/:address?token=:symbol&depth=:depth&edgeLimit=:limit
+         GET /graph/token/:symbol
+         or
+         GET /graph/address/:address?token=:symbol&depth=:depth&edgeLimit=:limit
     6. App requests backend sync progress from GET /sync-status on a polling interval.
-    7. If the selected token is SOUL, App polls the maps API /prices route, falling back to CoinGecko and then the Phantasma explorer when the API is unreachable.
+    7. App polls GET /prices/:symbol for the selected token (server-side CoinGecko/SaturnX/Explorer aggregation, with client-side fallbacks when unreachable) and GET /saturn/trades for recent DEX trades.
+    8. Secondary Analytics modal endpoints (/analytics/tokens/:symbol/health, /flows, /network) load lazily when the modal opens, while per-wallet enrichment (/tokens/:symbol/activity/:address and /tokens/:symbol/wallet-intel/:address) fetches non-blockingly when a node is selected.
 
-    Once graph data is loaded, App normalizes balances, converts API payloads into D3-friendly nodes and links, applies search and legend filters, and passes the filtered graph into BubbleMap.
+    Once graph data is loaded, App normalizes balances, converts API payloads into graph nodes and directed links, applies search and legend filters, and passes the filtered graph into BubbleMap (which delegates to MobileTreemapMap on <= 768px viewports).
     Metadata and supply polling update the displayed shares without re-fetching the graph or clearing the selected wallet.
     Top-mover balance comparisons use the API's baselineBalance together with latestBalance and deltaBalance.
     Nonzero token and USD amounts below 0.01 use scientific notation rather than rounding to zero; exports retain the numeric values.
-    Enhanced graphs show each bidirectional wallet connection once, with already-normalized volume. Connection volume never substitutes for a wallet balance; unknown counterparty balances use zero until known.
+    Connection graphs emit directional edges (counterparty -> root for inbound flow, root -> counterparty for outbound flow, and two laterally separated arcs for two-way flow), reserving dual-end arrowheads only for legacy undirected payloads. Connection volume never substitutes for a wallet balance; unknown counterparty balances use zero until known.
 
 DATA FLOW
 Live graph path:
 
     1. App builds the correct endpoint for the selected token and optional root address.
     2. The raw API graph payload is normalized by buildGraphDataFromApi().
-    3. If a root address is active, App attempts to fetch paginated transactions for that address.
-    4. If transaction history is available, App uses buildConnectionsGraphFromTransactions() to construct a focused network around the selected wallet.
-    5. If transaction history is unavailable, App falls back to buildNeighborFocusedGraph() using the loaded graph payload.
-    6. The final nodes and links are rendered by BubbleMap and summarized by StatsPanel.
+    3. If a root address is active, App prefers GET /connections/address/:address?token=:symbol (using buildConnectionsGraphFromConnections() with directional sentVolume/receivedVolume/sentCount/receivedCount) and falls back to paginated transactions or buildNeighborFocusedGraph() when needed.
+    4. The final nodes and directed links are rendered by BubbleMap (Desktop Orbital Radar) or MobileTreemapMap (Mobile Treemap) and summarized by StatsPanel.
 
     Search behavior:
 
     1. If the search input matches a wallet-address pattern, the graph is re-rooted around that address.
-    2. Otherwise, the search input is treated as a text filter against node id, label, and shortened address.
+    2. Otherwise, the search input is treated as a text filter against node id, label, custom alias, and shortened address.
 
     Connection behavior:
 
     1. Selecting a node enables Show Connections when more direct wallet activity exists than is visible in the currently filtered graph.
-    2. Triggering Show Connections focuses the app on the selected wallet and switches the graph into connection mode.
+    2. Triggering Show Connections focuses the app on the selected wallet and switches the graph into directional connection mode.
     3. Clear Connections resets the graph to the default token view or configured root address.
 
     Transactions behavior:
 
-    1. Selecting a node loads paginated address transactions from the API.
+    1. Selecting a node loads paginated address transactions from the API (GET /transactions).
     2. If the transaction endpoint fails, the app synthesizes graph-derived transactions from visible links.
-    3. The transaction modal supports filtering by direction, counterparty, time range, token amount, and USD value.
-    4. Filtered transactions can be exported to JSON or CSV.
+    3. The transaction modal supports filtering by eventKind / includeGasFees (KCAL gas_fee entries excluded by default unless enabled), direction, counterparty, time range, token amount, and USD value.
+    4. Filtered transactions can be exported to JSON or CSV (with "Direction","Counterparty","Address" as the leading CSV columns).
     5. Shared URLs restore txdir (from/to) and txcp (counterparty) when the linked node wallet is loaded.
     6. The modal Export button and its menu wait until transaction loading finishes, including retries and graph-derived fallback.
+
+    Analytics & Wallet Intelligence behavior:
+
+    1. Opening the Analytics modal (from the shell bar or StatsPanel Token Health / DEX & Flows pills) fetches GET /analytics/tokens/:symbol/health, /flows, and /network on demand across 7d, 30d, and 90d timeframes.
+    2. Token Health displays Nakamoto coefficient, HHI, Gini, daily Mint vs. Burn vs. Net Issuance charts (excluding KCAL gas_fee noise), Holder Size Distribution, Dormancy/HODL Waves, and transfer velocity.
+    3. Exchange & DEX Flows displays Saturn DEX buy/sell/swapper activity, exchange and treasury net flows, entity breakdown, and a Whale Alert Feed.
+    4. Network & Overlap displays Cross-Token Holder Overlap, Recent Label Transitions, Network Centrality & Key Hubs, and Multi-Token Whales, with an Include contracts toggle.
+    5. Selecting a wallet fetches GET /tokens/:symbol/activity/:address (30-day UTC-padded sparkline) and GET /tokens/:symbol/wallet-intel/:address (centrality score/rank/partners, clickable Also holds cross-token portfolio chips that switch token and locate the wallet, and collapsible Label history).
 
     Compare behavior:
 
@@ -108,22 +122,56 @@ Live graph path:
     5. If live compare snapshot fetch fails, the app uses mock snapshot fallback data when available and surfaces fallback status in compare messaging.
 
 API CONTRACT
-The frontend expects the backend to expose the following routes:
+The frontend consumes the following PhantasmaMaps-api endpoints:
 
     GET /tokens
-    	Returns tracked token symbols.
+    	Returns tracked token symbols, available icon symbols, and Saturn-listed symbols.
 
     GET /tokens/:tokenSymbol/metadata
     	Returns token metadata, decimals, max supply, and current supply.
 
+    GET /tokens/:tokenSymbol/icon
+    	Returns a cached token logo image for TokenIcon when available.
+
+    GET /prices/:tokenSymbol
+    	Returns server-cached USD quote and 24h change for the active token.
+
+    GET /saturn/trades?token=:symbol&limit=:limit
+    	Returns recent Saturn DEX swaps/orders (live SaturnX or on-chain pool fallback).
+
     GET /graph/token/:tokenSymbol
-    	Returns a token-wide holder graph.
+    	Returns a token-wide holder graph (alongside /staged and /max variants).
 
     GET /graph/address/:address?token=:symbol&depth=:depth&edgeLimit=:limit
-    	Returns a root-address-focused graph.
+    	Returns a root-address-focused graph (and /staged variant).
 
-    GET /transactions?token=:symbol&address=:address&page=:page&pageSize=:size
-    	Returns paginated address transactions.
+    GET /connections/address/:address?token=:symbol&limit=:limit
+    	Returns counterparty connections with directional sent/received volumes and counts.
+
+    GET /trace/paths?token=:symbol&from=:from&to=:to
+    	Returns directed multi-hop fund-flow paths between two wallets.
+
+    GET /transactions?token=:symbol&address=:address&eventKind=:kind&includeGasFees=:bool&page=:page&pageSize=:size
+    	Returns paginated address transactions with eventKind/gas-fee and value filters.
+
+    GET /tokens/:tokenSymbol/activity/:address
+    	Returns 30-day wallet daily activity buckets and directional totals for sparkline rendering.
+
+    GET /tokens/:tokenSymbol/wallet-intel/:address
+    	Returns centrality/rank/partners, cross-token portfolio holdings, and node label history.
+
+    GET /analytics/tokens/:tokenSymbol/health?days=:days
+    	Returns decentralization metrics (Nakamoto, HHI, Gini), daily issuance, holder bands, dormancy waves, and velocity.
+
+    GET /analytics/tokens/:tokenSymbol/flows?days=:days&limit=:limit
+    	Returns Saturn DEX flows, exchange/treasury net flows, entity breakdown, and whale alerts.
+
+    GET /analytics/tokens/:tokenSymbol/network?includeContracts=:bool&limit=:limit
+    	Returns cross-token holder overlap, recent label transitions, centrality hubs, and multi-token whales.
+
+    GET /analytics/tokens/:tokenSymbol/top-movers
+    GET /analytics/tokens/:tokenSymbol/highlights
+    	Returns top balance movers and 24h highlight metrics.
 
     GET /sync-status
     	Returns backend sync state including chainHeadBlockHeight and the internal __chain__ row used by the header sync pill.
@@ -159,22 +207,25 @@ The application reads these environment variables at build time. Vite exposes va
     	Poll interval for token metadata refreshes (default 60000).
 
     REACT_APP_SOUL_PRICE_BASE_POLL_INTERVAL_MS
-    	Normal SOUL price poll interval (default 300000).
+    	Normal price poll interval (default 300000).
 
     REACT_APP_SOUL_PRICE_MAX_BACKOFF_MS
     	Maximum retry interval after quote failures or rate limiting (default 600000).
 
     REACT_APP_SOUL_PRICE_API_URL
-    	Direct CoinGecko endpoint for SOUL pricing, used only when the maps API /prices route is unreachable.
+    	Direct CoinGecko endpoint for SOUL pricing fallback when the maps API /prices route is unreachable.
 
     REACT_APP_TRACKED_TOKEN_PRICES_API_URL
-    	Direct SaturnX fallback for non-SOUL token prices (used only when the maps API /prices route is unreachable).
+    	Direct SaturnX fallback for token prices when the maps API /prices route is unreachable.
 
     REACT_APP_TRACKED_TOKEN_PRICE_NETWORK
     	Network query parameter for the SaturnX fallback (default mainnet).
 
     REACT_APP_PHANTASMA_EXPLORER_TOKEN_API_URL
     	Direct Phantasma explorer token endpoint used as the last price fallback.
+
+    REACT_APP_SATURN_SWAP_BASE_URL
+    	Base trade URL used by Swap on Saturn buttons (default https://ops.saturnx.cc/trade).
 
     REACT_APP_PHANTASMA_EXPLORER_BASE
     	Base URL for wallet explorer links.
@@ -219,98 +270,83 @@ React entry point.
     src/config/appConfig.js
     	Storage keys, environment parsing (VITE_/REACT_APP_ variables), API limits, map-loading thresholds, and trace-path constants.
 
-    src/api/apiErrors.js
-    	Normalizes API failures into status/error records and detects token-not-found responses.
+    src/api/apiErrors.js, src/api/http.js, src/api/mapsApi.js, src/api/tokenPrices.js
+    	API endpoint builders, timeout/retry HTTP helpers, error normalization, and price polling clients.
 
-    src/graph/graphBuilders.js
-    	Builds top-holder and connection graphs, caps graphs for display, and provides mock graph data.
+    src/graph/graphBuilders.js, src/graph/graphData.js, src/graph/layout.js
+    	Builds top-holder and directional connection graphs, caps graphs for display, computes force layouts, and provides mock graph data.
+
+    src/graph/orbitalLayout.js, src/graph/treemapLayout.js
+    	Computes the desktop Concentric Orbital Radar coordinates/tiers and mobile Finviz-style Treemap rectangles/flow arcs.
 
     src/graph/tokenSnapshots.js
     	Captures, normalizes, and stores per-token snapshots used by the compare view.
 
-    src/lib/format.js
-    	Number, percentage, UTC date, CSV, and export-filename formatting plus address/integer validation.
+    src/lib/format.js, src/lib/color.js, src/lib/download.js
+    	Number/percentage/UTC/CSV formatting, deterministic trace-path colors, and client-side blob downloads.
 
-    src/lib/color.js
-    	Deterministic hue hashing and HSL-to-RGB conversion for trace-path colors.
+    src/lib/walletTransactions.js, src/lib/walletLabels.js, src/lib/saturnLinks.js, src/lib/shareCard.js
+    	Transaction filtering/CSV exports, curated entity labels, Saturn DEX trade URLs, and share-card image generation.
 
-    src/lib/walletTransactions.js
-    	Shared transaction filter building, API-transaction row mapping, and CSV export helpers for the transactions modal and export presets.
+    src/components/SaturnTradeBanner.jsx, src/components/Header.jsx, src/components/AppShellBar.jsx
+    	Live Saturn trade ticker banner, main header (search, themes, sync, price), and top workspace toolbar with More menu and Analytics trigger.
 
-    src/lib/download.js
-    	Client-side blob download helper used by all exports.
+    src/components/BubbleMap.jsx, src/components/MobileTreemapMap.jsx
+    	Desktop Concentric Orbital Radar + Tactical Polygon Canvas2D/D3 renderer and Mobile Finviz Treemap + Transfer Flow Overlay component.
 
-    src/components/Header.jsx
-    	Header UI for search, theme selection, sync badge, and price display.
+    src/components/StatsPanel.jsx, src/components/SelectedNodeCard.jsx, src/components/MobileInspectSheet.jsx
+    	Sidebar token overview (including Token Health & DEX & Flows pills), top holders, SelectedNodeCard Wallet Intelligence, and explicit mobile Details bottom sheet.
 
-    src/components/BubbleMap.jsx
-    	D3 visualization engine for nodes, links, zoom, drag, hover, and fit-to-view behavior.
+    src/components/AnalyticsModal.jsx, src/components/AnalyticsCharts.jsx
+    	3-tab Analytics modal (Token Health, Exchange & DEX Flows, Network & Overlap) and reusable SVG visualizations.
 
-    src/components/StatsPanel.jsx
-    	Token summary, legend controls, selected-node details, and holder list.
+    src/components/TransactionsModal.jsx, src/components/SparklineSvg.jsx, src/components/TokenIcon.jsx
+    	Paginated/filtered transactions modal, 30-day UTC-padded activity sparkline, and token icon renderer.
 
-    src/components/AppShellBar.jsx
-    	Toolbar under the header: view status, command palette, saved views, compare, diagnostics, export presets, trace, and the "Enhance graph" action.
+    src/components/SavedViewsPopout.jsx, src/components/ComparePopout.jsx, src/components/DiagnosticsPopout.jsx, src/components/ExportPresetsPopout.jsx
+    	Popouts opened from the shell bar and its More overflow menu.
 
-    src/components/SavedViewsPopout.jsx, ComparePopout.jsx, DiagnosticsPopout.jsx, ExportPresetsPopout.jsx
-    	Popouts opened from the shell bar.
+    src/components/CommandPalette.jsx, src/components/InvestigationsCard.jsx, src/components/LiveInsightBar.jsx, src/components/ToastBanner.jsx
+    	Searchable command list (Ctrl+K), investigation workflow checklists, live insight strip, and toast notifications.
 
-    src/components/CommandPalette.jsx
-    	Searchable command list opened with Ctrl/Cmd+K.
+    src/components/WelcomeDialog.jsx, src/components/TourPanel.jsx, src/components/TraceToolForm.jsx, src/components/TraceLegend.jsx, src/components/MapLoadingOverlay.jsx
+    	First-run skill picker, guided tour, multi-hop trace-path form/legend, and staged loading overlay.
 
-    src/components/WelcomeDialog.jsx, TourPanel.jsx
-    	First-run skill picker and the guided tour panel.
-
-    src/components/TraceToolForm.jsx, TraceLegend.jsx
-    	Trace-path search form and the draggable legend of found paths.
-
-    src/components/MapLoadingOverlay.jsx
-    	Staged loading overlay shown while the graph loads.
-
-    src/components/MobileInspectSheet.jsx
-    	Bottom sheet with selected-wallet details on mobile viewports.
-
-    src/data/mockData.js
-    	Mock token datasets and helper functions used when live API data is unavailable.
-
-    src/data/onboardingSteps.js
-    	Guided tour steps (title, detail, tip, and the UI target each step highlights).
+    src/data/mockData.js, src/data/onboardingSteps.js
+    	Mock token datasets (fallback when live API data is unavailable) and guided tour step definitions.
 
     src/hooks/useUrlState.js
     	Reads the initial view from the query string and keeps the address bar in sync with it.
 
-    src/hooks/useTokenMetadataPolling.js, useAvailableTokens.js, useTokenTopMovers.js
-    	Load token metadata (polled), the tracked-token list, and analytics top movers for the selected token.
+    src/hooks/useTokenMetadataPolling.js, src/hooks/useAvailableTokens.js, src/hooks/useTokenTopMovers.js, src/hooks/useSaturnTrades.js
+    	Load token metadata, the tracked/Saturn-listed token list, top balance movers, and recent Saturn DEX trades.
 
-    src/hooks/useTokenGraphLoader.js
-    	Loads the token or wallet graph (with connection mode, enrichment, and mock fallback) and drives the loading overlay state.
+    src/hooks/useTokenGraphLoader.js, src/hooks/useMapLoadingPhase.js
+    	Loads the token or directional wallet graph (with connection mode, enrichment, and mock fallback) and drives loading phases.
 
-    src/hooks/useMapLoadingPhase.js
-    	Advances the loading overlay through its phases with a minimum display time per phase.
+    src/hooks/useSoulPricePolling.js, src/hooks/useTrackedTokenPrice.js, src/hooks/useSyncStatusPolling.js
+    	Poll SOUL and active-token USD quotes plus backend sync progress.
 
-    src/hooks/useSoulPricePolling.js, useTrackedTokenPrice.js, useSyncStatusPolling.js
-    	Poll SOUL pricing (with backoff), the selected token's quote, and backend sync progress.
+    src/hooks/useSelectedNodeTransactions.js, src/hooks/useSelectedNodeActivity.js, src/hooks/useSelectedNodeIntel.js
+    	Load the selected wallet's paginated transactions, 30d activity sparkline, and non-blocking Wallet Intelligence (centrality, cross-token portfolio, label history).
 
-    src/hooks/useSelectedNodeTransactions.js, useSelectedNodeActivity.js
-    	Load the selected wallet's paginated transactions and its activity sparkline.
+    src/hooks/useTraceDbPaths.js, src/hooks/useCompareSnapshot.js, src/hooks/usePopoutDismissal.js, src/hooks/useWalletPersonalization.js
+    	Fetch directed multi-hop trace paths, compare snapshots, popout outside-click dismissal, and persisted watchlist/aliases.
 
-    src/hooks/useTraceDbPaths.js, useCompareSnapshot.js, usePopoutDismissal.js
-    	Fetch directed trace paths (funds moving from the source wallet to the destination wallet, up to 8 hops, with per-hop transfers), load the compare-token snapshot, and close shell popouts on an outside click.
+    src/hooks/useActiveTokenInfo.js, src/hooks/useExecutiveSummary.js, src/hooks/useMapRecoveryState.js
+    	Derive merged token metadata/supply/price, StatsPanel executive summary, and empty/error map recovery messages.
 
-    src/hooks/useActiveTokenInfo.js, useExecutiveSummary.js, useMapRecoveryState.js
-    	Derive the merged token info (API metadata, live price, supply), the StatsPanel executive summary, and the empty/error map recovery message.
-
-    src/hooks/useSelectedNodeTransfers.js, useFilteredTransactions.js
-    	Derive the selected wallet's transfer list, then apply the modal's direction, counterparty, time, amount, and USD filters and sort order.
-
-    src/hooks/useCommandPaletteActions.js
-    	Build the command palette's action list.
+    src/hooks/useSelectedNodeTransfers.js, src/hooks/useFilteredTransactions.js, src/hooks/useTransactionState.js, src/hooks/useCommandPaletteActions.js
+    	Derive selected-wallet transfers, apply transaction modal filters/sorting, and build command palette actions.
 
     src/theme/holderPalettes.js
-    	Color palettes and graph styling presets by theme.
+    	Theme palettes for Dark Observatory, Light Studio Industrial, Ghost Blue Synthwave HUD, and KCAL Red Nixie Lab.
 
-    src/App.test.jsx
-    Targeted app-shell smoke test for the current React UI.
+    src/styles/theme-skins.css, src/styles/analytics-modal.css, src/styles/mobile-revamp.css, src/styles/feature-polish.css, src/styles/ux-improvements.css, src/styles/onboarding.css
+    	4-theme CSS tokens, Analytics modal layout, mobile treemap/dock styling, responsive polish, and onboarding styles.
+
+    src/*.test.js(x)
+    	Vitest unit and integration tests covering App, BubbleMap, MobileTreemapMap, AnalyticsModal, SelectedNodeCard, TransactionsModal, SaturnTradeBanner, SparklineSvg, TokenIcon, MapLoadingOverlay, layouts, and helpers.
 
     index.html
     	Vite HTML entry; loads src/index.jsx.
@@ -553,42 +589,57 @@ sammy.js contains no reusable functions. It prints a startup banner used by the 
 
 UI BEHAVIOR
 Themes
-The app supports dark, light, ghost-blue, and kcal-red visual themes. Theme state is persisted locally.
+The app supports four named visual skins applied across HTML/CSS and Canvas2D: dark (Observatory), kcal-red (Nixie Lab), ghost-blue (Synthwave HUD), and light (Studio Industrial). Theme state is persisted locally, and .header-settings-popout remains above open Analytics/Transactions modals for live theme and display switching.
 
     Search
-    	Search accepts either wallet addresses or general text. Address searches re-root the graph. Text searches filter the currently loaded graph.
+    	Search accepts either wallet addresses or general text. Address searches re-root the graph. Text searches filter the currently loaded graph by address, label, or custom alias.
 
     Sync pill
     	The Block Sync pill shows processed block height versus current chain head plus the timestamp of the last backend sync update.
 
     Connection focus
-    	Connection mode is wallet-centric and can be built from paginated transactions even when the address graph payload is insufficiently detailed by itself.
+    	Connection mode is wallet-centric and prefers GET /connections/address/:address with directional sent/received metrics (falling back to paginated transactions or neighbor graph when needed).
 
     Shareable URLs
     	The query string tracks the current view (token, node, address, view, q, legend, density, txdir, txcp, tfrom, tto, tpath) via history.replaceState, so copying the address bar reproduces it.
 
     Mobile behavior
-    	On mobile, the layout stacks vertically, pan hints remain available, and the stats panel becomes full width below the graph.
+    	On mobile viewports (<= 768px), BubbleMap delegates to MobileTreemapMap (Finviz-style Treemap + Transfer Flow Overlay). Vertical scrolling passes through naturally at 1x zoom while pinch-to-zoom engages pan/zoom, cluster filter pills focus wallet tiers, tapping a tile opens the non-blocking .mobile-selected-dock quick bar, and tapping Details explicitly opens MobileInspectSheet.
 
 LOCAL STORAGE KEYS
 phantasma-maps:stats-panel-collapsed
 Persists whether the stats panel is collapsed.
 
     phantasma-maps:color-theme
-    	Persists the active color theme.
+    	Persists the active visual skin (dark, light, ghost-blue, kcal-red).
 
     phantasma-maps:selected-token-symbol
     	Persists the selected tracked token.
 
+    phantasma-maps:watchlist
+    	Persists starred wallet addresses.
+
+    phantasma-maps:wallet-aliases
+    	Persists user-defined local wallet nicknames.
+
+    phantasma-maps:saved-views
+    	Persists named view presets created in Saved Views.
+
+    phantasma-maps:recent-searches
+    	Persists recent wallet and filter searches.
+
+    phantasma-maps:density-mode, phantasma-maps:focus-mode, phantasma-maps:skill-level
+    	Persist display density, Focus Mode state, and onboarding skill level.
+
 KNOWN LIMITATIONS
-The test harness is intentionally lightweight and mocks BubbleMap plus several browser APIs, so it validates app-shell behavior rather than D3 rendering fidelity.
+Market quotes prioritize the backend GET /prices/:tokenSymbol aggregator (falling back to CoinGecko, SaturnX, and the Phantasma explorer); non-listed or NFT symbols without quotes show unavailable pricing unless mock fallback is active.
 
-    SOUL price polling is the only live market feed implemented. Other tokens display market data only when mock fallback supplies it.
+    Mock fallback is triggered when graph requests fail with network/CORS errors (status 0), which is intended only for local resilience when the API is unreachable.
 
-    Mock fallback is triggered when the graph request returns status 0, which typically indicates network or CORS failure from the browser.
+    The Vitest suite runs in JSDOM with lightweight Canvas2D stubs and mocked API transports to verify app-shell, layout math, modal, chart, and component behavior deterministically.
 
 DEVELOPER NOTES
-When adding a new token data source, update the API so that /tokens, /tokens/:symbol/metadata, /graph/token/:symbol, and /transactions all remain shape-compatible with the current frontend assumptions.
+When adding a new token data source, keep /tokens, /tokens/:symbol/metadata, /graph/token/:symbol, /connections/address/:address, /transactions, /tokens/:symbol/activity/:address, /tokens/:symbol/wallet-intel/:address, and /analytics/tokens/:symbol/* shape-compatible with the frontend hooks and mappers.
 
     When changing graph payloads, preserve these fields unless the frontend is updated in lockstep:
 
@@ -601,7 +652,7 @@ When adding a new token data source, update the API so that /tokens, /tokens/:sy
     edges[].txHash
     totalSupply
 
-    When adjusting styling, keep the mobile header rules in sync with header-meta and header-sync, since the sync pill is one of the first places to overflow on narrow viewports.
+    When adjusting styling, preserve the z-index hierarchy (.header at 40 above .analytics-modal-backdrop / .transfers-modal-backdrop at 30-32), keep .app-shell-more-menu outside .app-shell-bar (to avoid backdrop-filter/overflow clipping), and test all four visual skins across desktop and mobile viewports.
 
 SEE ALSO
 The companion backend repository PhantasmaMaps-api, which provides the graph, metadata, transactions, and sync endpoints consumed by this frontend.

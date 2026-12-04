@@ -32,6 +32,7 @@ import useTrackedTokenPrice from "./hooks/useTrackedTokenPrice";
 import useSyncStatusPolling from "./hooks/useSyncStatusPolling";
 import useSelectedNodeTransactions from "./hooks/useSelectedNodeTransactions";
 import useSelectedNodeActivity from "./hooks/useSelectedNodeActivity";
+import useSelectedNodeIntel from "./hooks/useSelectedNodeIntel";
 import useTraceDbPaths from "./hooks/useTraceDbPaths";
 import useCompareSnapshot from "./hooks/useCompareSnapshot";
 import usePopoutDismissal from "./hooks/usePopoutDismissal";
@@ -53,6 +54,7 @@ import {
 import {
   fetchTokenFlowAnalytics,
   fetchTokenHealthAnalytics,
+  fetchTokenNetworkAnalytics,
   fetchTransactionsPageForAddress as fetchTransactionsPageForAddressFromApi,
 } from "./api/mapsApi";
 import { HOLDER_TYPES, MOCK_TOKEN_SYMBOLS, TOKEN_INFO } from "./data/mockData";
@@ -159,7 +161,11 @@ export default function App() {
   const amountFilterRef = useRef(null);
   const usdFilterRef = useRef(null);
   const selectedNodeActivityCacheRef = useRef(new Map());
+  const selectedNodeIntelCacheRef = useRef(new Map());
   const [selectedNode, setSelectedNode] = useState(null);
+  const [selectedNodeIntel, setSelectedNodeIntel] = useState(null);
+  const [isSelectedNodeIntelLoading, setIsSelectedNodeIntelLoading] =
+    useState(false);
   const [, setHoveredNode] = useState(null);
   const [isTransfersModalOpen, setIsTransfersModalOpen] = useState(false);
   const [copiedAddress, setCopiedAddress] = useState(null);
@@ -486,7 +492,10 @@ export default function App() {
   const [isAnalyticsOpen, setIsAnalyticsOpen] = useState(false);
   const [analyticsActiveTab, setAnalyticsActiveTab] = useState("health");
   const [analyticsWindowDays, setAnalyticsWindowDays] = useState(30);
+  const [analyticsIncludeContracts, setAnalyticsIncludeContracts] =
+    useState(false);
   const [analyticsCache, setAnalyticsCache] = useState({});
+  const [analyticsNetworkCache, setAnalyticsNetworkCache] = useState({});
   const [isAnalyticsLoading, setIsAnalyticsLoading] = useState(false);
   const [analyticsError, setAnalyticsError] = useState("");
   const [analyticsRefreshNonce, setAnalyticsRefreshNonce] = useState(0);
@@ -2235,6 +2244,14 @@ export default function App() {
     setSelectedNodeSparkline,
   });
 
+  useSelectedNodeIntel({
+    selectedNode: resolvedSelectedNode,
+    selectedNodeIntelCacheRef,
+    selectedTokenSymbol,
+    setIsSelectedNodeIntelLoading,
+    setSelectedNodeIntel,
+  });
+
   const clearActiveContext = useCallback(() => {
     if (isCommandPaletteOpen) {
       setIsCommandPaletteOpen(false);
@@ -2347,6 +2364,9 @@ export default function App() {
 
   const currentAnalyticsCacheKey = `${String(selectedTokenSymbol || "").trim().toUpperCase()}:${analyticsWindowDays}`;
   const currentAnalyticsData = analyticsCache[currentAnalyticsCacheKey] || null;
+  const currentNetworkCacheKey = `${String(selectedTokenSymbol || "").trim().toUpperCase()}:${analyticsIncludeContracts ? "all" : "p2k"}`;
+  const currentAnalyticsNetworkData =
+    analyticsNetworkCache[currentNetworkCacheKey] || null;
   const statsPanelAnalyticsSummary = useMemo(() => {
     const tokenKey = String(selectedTokenSymbol || "").trim().toUpperCase();
     return (
@@ -2362,6 +2382,7 @@ export default function App() {
 
     let isCancelled = false;
     const cacheKey = `${tokenKey}:${analyticsWindowDays}`;
+    const networkCacheKey = `${tokenKey}:${analyticsIncludeContracts ? "all" : "p2k"}`;
     setIsAnalyticsLoading(true);
     setAnalyticsError("");
 
@@ -2379,13 +2400,21 @@ export default function App() {
         analyticsWindowDays,
         30,
       ),
-    ]).then(([healthOutcome, flowsOutcome]) => {
+      fetchTokenNetworkAnalytics(
+        MAPS_API_BASE_URL,
+        MAPS_API_REQUEST_TIMEOUT_MS,
+        tokenKey,
+        { includeContracts: analyticsIncludeContracts, limit: 15 },
+      ),
+    ]).then(([healthOutcome, flowsOutcome, networkOutcome]) => {
       if (isCancelled) return;
 
       const health =
         healthOutcome.status === "fulfilled" ? healthOutcome.value : null;
       const flows =
         flowsOutcome.status === "fulfilled" ? flowsOutcome.value : null;
+      const network =
+        networkOutcome.status === "fulfilled" ? networkOutcome.value : null;
 
       if (health || flows) {
         setAnalyticsCache((prev) => ({
@@ -2397,13 +2426,22 @@ export default function App() {
         }));
       }
 
-      if (!health && !flows) {
+      if (network) {
+        setAnalyticsNetworkCache((prev) => ({
+          ...prev,
+          [networkCacheKey]: network,
+        }));
+      }
+
+      if (!health && !flows && !network) {
         const firstReason =
           healthOutcome.status === "rejected"
             ? healthOutcome.reason
             : flowsOutcome.status === "rejected"
               ? flowsOutcome.reason
-              : null;
+              : networkOutcome.status === "rejected"
+                ? networkOutcome.reason
+                : null;
         setAnalyticsError(
           firstReason?.message ||
             "Analytics endpoints unavailable — ensure the API server has been restarted.",
@@ -2419,6 +2457,7 @@ export default function App() {
       isCancelled = true;
     };
   }, [
+    analyticsIncludeContracts,
     analyticsRefreshNonce,
     analyticsWindowDays,
     isAnalyticsOpen,
@@ -2426,7 +2465,7 @@ export default function App() {
   ]);
 
   const handleOpenAnalyticsTab = useCallback((tabKey = "health") => {
-    if (tabKey === "health" || tabKey === "flows") {
+    if (tabKey === "health" || tabKey === "flows" || tabKey === "network") {
       setAnalyticsActiveTab(tabKey);
     }
     setIsAnalyticsOpen(true);
@@ -2443,6 +2482,39 @@ export default function App() {
       return;
     }
     handleShowNodeConnections(cleanAddress);
+  }
+
+  function handleSwitchTokenAndLocateAddress(targetTokenSymbol, address) {
+    const cleanToken = String(targetTokenSymbol || "").trim().toUpperCase();
+    const cleanAddress = String(address || "").trim();
+    if (!cleanToken) return;
+    setIsAnalyticsOpen(false);
+    if (!cleanAddress) {
+      setSelectedTokenSymbol(cleanToken);
+      return;
+    }
+    if (cleanToken === String(selectedTokenSymbol || "").trim().toUpperCase()) {
+      handleAnalyticsLocateAddress(cleanAddress);
+      return;
+    }
+    setIsTraceToolOpen(false);
+    setSelectedTraceDbPathKey("");
+    setTraceFromNodeId("");
+    setTraceToNodeId("");
+    setTraceFromQuery("");
+    setTraceToQuery("");
+    setTraceDbPaths([]);
+    setTraceStatusMessage("");
+    setSearchQuery("");
+    setActiveHolderTypeFilter("");
+    setHoveredNode(null);
+    setSelectedNode(null);
+    closeTransfersModal();
+    setSelectedTokenSymbol(cleanToken);
+    setSearchedRootAddress(cleanAddress);
+    setIsConnectionsView(true);
+    markInvestigationDone("exploreNetwork");
+    triggerMotionCue("connections");
   }
 
   function handleAnalyticsOpenAddressTx(address, label = "") {
@@ -3862,6 +3934,10 @@ export default function App() {
                 onSaveWalletAlias={handleSaveWalletAlias}
                 onTraceFromWallet={handleTraceFromWallet}
                 onShareSnapshot={handleShareSnapshot}
+                walletIntel={selectedNodeIntel}
+                isWalletIntelLoading={isSelectedNodeIntelLoading}
+                tokenIconSet={tokenIconSet}
+                onSwitchTokenAndLocateAddress={handleSwitchTokenAndLocateAddress}
               />
             </div>
           ) : null}
@@ -4179,11 +4255,20 @@ export default function App() {
         onWindowDaysChange={setAnalyticsWindowDays}
         healthData={currentAnalyticsData?.health || null}
         flowsData={currentAnalyticsData?.flows || null}
+        networkData={currentAnalyticsNetworkData}
+        includeContracts={analyticsIncludeContracts}
+        onIncludeContractsChange={setAnalyticsIncludeContracts}
+        tokenIconSet={tokenIconSet}
         isLoading={isAnalyticsLoading}
         errorMessage={analyticsError}
         onRetry={() => setAnalyticsRefreshNonce((n) => n + 1)}
         onLocateAddress={handleAnalyticsLocateAddress}
         onOpenAddressTransactions={handleAnalyticsOpenAddressTx}
+        onSwitchToken={(sym) => {
+          const clean = String(sym || "").trim().toUpperCase();
+          if (clean) setSelectedTokenSymbol(clean);
+        }}
+        onSwitchTokenAndLocateAddress={handleSwitchTokenAndLocateAddress}
       />
       <ToastBanner message={toastMessage} />
     </div>

@@ -68,11 +68,17 @@ export default function AnalyticsModal({
   onWindowDaysChange,
   healthData = null,
   flowsData = null,
+  networkData = null,
+  includeContracts = false,
+  onIncludeContractsChange,
+  tokenIconSet = null,
   isLoading = false,
   errorMessage = "",
   onRetry,
   onLocateAddress,
   onOpenAddressTransactions,
+  onSwitchToken,
+  onSwitchTokenAndLocateAddress,
 }) {
   const backdropRef = useRef(null);
   const [feedFilter, setFeedFilter] = useState("all");
@@ -174,8 +180,8 @@ export default function AnalyticsModal({
                 {selectedTokenSymbol} Intelligence
               </h2>
               <p className="analytics-modal-subtitle">
-                On-chain token health, supply distribution, Saturn DEX &amp;
-                exchange flow analytics
+                On-chain token health, Saturn DEX &amp; exchange flows,
+                cross-token overlap &amp; hub centrality
               </p>
             </div>
           </div>
@@ -204,25 +210,36 @@ export default function AnalyticsModal({
               >
                 Exchange &amp; DEX Flows
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "network"}
+                className={`analytics-tab-btn ${activeTab === "network" ? "is-active" : ""}`}
+                onClick={() => onTabChange?.("network")}
+              >
+                Network &amp; Overlap
+              </button>
             </div>
 
-            <div
-              className="analytics-timeframe-group"
-              role="group"
-              aria-label="Analytics timeframe"
-            >
-              {WINDOW_OPTIONS.map((option) => (
-                <button
-                  key={option.days}
-                  type="button"
-                  className={`analytics-timeframe-btn ${Number(windowDays) === option.days ? "is-active" : ""}`}
-                  aria-pressed={Number(windowDays) === option.days}
-                  onClick={() => onWindowDaysChange?.(option.days)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
+            {activeTab !== "network" ? (
+              <div
+                className="analytics-timeframe-group"
+                role="group"
+                aria-label="Analytics timeframe"
+              >
+                {WINDOW_OPTIONS.map((option) => (
+                  <button
+                    key={option.days}
+                    type="button"
+                    className={`analytics-timeframe-btn ${Number(windowDays) === option.days ? "is-active" : ""}`}
+                    aria-pressed={Number(windowDays) === option.days}
+                    onClick={() => onWindowDaysChange?.(option.days)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
 
             <button
               type="button"
@@ -263,7 +280,7 @@ export default function AnalyticsModal({
             </div>
           ) : null}
 
-          {isLoading && !healthData && !flowsData ? (
+          {isLoading && !healthData && !flowsData && !networkData ? (
             <div className="analytics-loading-grid" aria-busy="true">
               <div className="analytics-skeleton-card" />
               <div className="analytics-skeleton-card" />
@@ -457,7 +474,7 @@ export default function AnalyticsModal({
                 </article>
               </div>
             </section>
-          ) : (
+          ) : activeTab === "flows" ? (
             <section
               className="analytics-tab-panel"
               role="tabpanel"
@@ -819,6 +836,416 @@ export default function AnalyticsModal({
                         </div>
                       );
                     })}
+                  </div>
+                )}
+              </article>
+            </section>
+          ) : (
+            <section
+              className="analytics-tab-panel"
+              role="tabpanel"
+              aria-label="Network & Overlap"
+            >
+              <div className="analytics-network-toolbar">
+                <span className="analytics-network-scope">
+                  Scope:{" "}
+                  {includeContracts
+                    ? "All wallets & smart contracts (P + S)"
+                    : "User wallets only (P2K)"}
+                </span>
+                <button
+                  type="button"
+                  className={`analytics-toggle-chip ${includeContracts ? "is-active" : ""}`}
+                  aria-pressed={includeContracts}
+                  onClick={() => onIncludeContractsChange?.(!includeContracts)}
+                >
+                  Include contracts
+                </button>
+              </div>
+
+              <div className="analytics-kpi-grid">
+                <div className="analytics-kpi-card">
+                  <span className="analytics-kpi-label">
+                    Multi-Token Holders
+                  </span>
+                  <strong className="analytics-kpi-value">
+                    {networkData
+                      ? Number(
+                          networkData.multiTokenHolderCount ?? 0,
+                        ).toLocaleString()
+                      : "—"}
+                  </strong>
+                  <span className="analytics-kpi-meta">
+                    {networkData
+                      ? `${Number(networkData.multiTokenSharePct ?? 0).toFixed(1)}% of ${Number(networkData.baseHolderCount ?? 0).toLocaleString()} holders hold 2+ tokens`
+                      : "—"}
+                  </span>
+                </div>
+
+                <div className="analytics-kpi-card">
+                  <span className="analytics-kpi-label">
+                    Top Token Overlap
+                  </span>
+                  <strong className="analytics-kpi-value">
+                    {networkData?.overlapPairs?.[0]
+                      ? networkData.overlapPairs[0].tokenSymbol
+                      : "—"}
+                  </strong>
+                  <span className="analytics-kpi-meta">
+                    {networkData?.overlapPairs?.[0]
+                      ? `${Number(networkData.overlapPairs[0].sharedHolders).toLocaleString()} shared wallets (${Number(networkData.overlapPairs[0].baseOverlapPct).toFixed(1)}%)`
+                      : "No overlap data"}
+                  </span>
+                </div>
+
+                <div className="analytics-kpi-card">
+                  <span className="analytics-kpi-label">Connected Nodes</span>
+                  <strong className="analytics-kpi-value">
+                    {networkData
+                      ? Number(
+                          networkData.centrality?.totalConnectedNodes ?? 0,
+                        ).toLocaleString()
+                      : "—"}
+                  </strong>
+                  <span className="analytics-kpi-meta">
+                    Active wallets ranked by PageRank &amp; degree
+                  </span>
+                </div>
+
+                <div className="analytics-kpi-card">
+                  <span className="analytics-kpi-label">Role Transitions</span>
+                  <strong className="analytics-kpi-value">
+                    {networkData
+                      ? (networkData.labelTransitions || []).length.toLocaleString()
+                      : "—"}
+                  </strong>
+                  <span className="analytics-kpi-meta">
+                    Recent behavioral label shifts in {selectedTokenSymbol}
+                  </span>
+                </div>
+              </div>
+
+              <div className="analytics-panel-grid">
+                <article className="analytics-panel-card">
+                  <div className="analytics-panel-head">
+                    <div>
+                      <h3>Cross-Token Holder Overlap</h3>
+                      <p>
+                        Tokens sharing the most active {selectedTokenSymbol}{" "}
+                        holders
+                      </p>
+                    </div>
+                  </div>
+                  {!networkData?.overlapPairs?.length ? (
+                    <div className="analytics-chart-empty" role="status">
+                      No cross-token holder overlap found for this scope.
+                    </div>
+                  ) : (
+                    <div className="analytics-overlap-list">
+                      {networkData.overlapPairs.map((pair) => {
+                        const pct = Math.max(
+                          0,
+                          Math.min(100, Number(pair.baseOverlapPct ?? 0)),
+                        );
+                        return (
+                          <div
+                            key={pair.tokenSymbol}
+                            className="analytics-overlap-row"
+                          >
+                            <div className="analytics-overlap-head">
+                              <span className="analytics-overlap-token">
+                                <TokenIcon
+                                  symbol={pair.tokenSymbol}
+                                  hasOnChainIcon={Boolean(
+                                    tokenIconSet?.has(pair.tokenSymbol),
+                                  )}
+                                  size={16}
+                                />
+                                <strong>{pair.tokenSymbol}</strong>
+                                <span className="analytics-overlap-jaccard">
+                                  Jaccard {Number(pair.jaccardPct ?? 0).toFixed(1)}%
+                                </span>
+                              </span>
+                              <span className="analytics-overlap-metrics">
+                                <span>
+                                  {Number(
+                                    pair.sharedHolders ?? 0,
+                                  ).toLocaleString()}
+                                  w ({pct.toFixed(1)}%)
+                                </span>
+                                <button
+                                  type="button"
+                                  className="analytics-row-btn"
+                                  onClick={() =>
+                                    onSwitchToken?.(pair.tokenSymbol)
+                                  }
+                                  title={`Switch map to ${pair.tokenSymbol}`}
+                                >
+                                  Switch
+                                </button>
+                              </span>
+                            </div>
+                            <div className="analytics-distribution-track">
+                              <div
+                                className="analytics-distribution-fill"
+                                style={{ width: `${Math.max(3, pct)}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </article>
+
+                <article className="analytics-panel-card">
+                  <div className="analytics-panel-head">
+                    <div>
+                      <h3>Recent Label Transitions</h3>
+                      <p>
+                        Behavioral role shifts across recent classifier runs
+                      </p>
+                    </div>
+                  </div>
+                  {!networkData?.labelTransitions?.length ? (
+                    <div className="analytics-chart-empty" role="status">
+                      No role transitions recorded for {selectedTokenSymbol}.
+                    </div>
+                  ) : (
+                    <div className="analytics-transition-list">
+                      {networkData.labelTransitions.map((item) => (
+                        <div
+                          key={item.id}
+                          className="analytics-transition-row"
+                        >
+                          <div className="analytics-transition-main">
+                            <div className="analytics-transition-badges">
+                              <span className="analytics-transition-prev">
+                                {item.previousLabel || "Unlabeled"}
+                              </span>
+                              <span aria-hidden="true">→</span>
+                              <span className="analytics-transition-next">
+                                {item.newLabel || "Unlabeled"}
+                              </span>
+                            </div>
+                            <div className="analytics-transition-meta">
+                              <span>{shortenAddress(item.address)}</span>
+                              <span>·</span>
+                              <span>
+                                {String(item.changedAt || "").slice(0, 10)}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="analytics-row-btn"
+                            onClick={() => onLocateAddress?.(item.address)}
+                          >
+                            Locate
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </article>
+              </div>
+
+              <article className="analytics-panel-card analytics-full-card">
+                <div className="analytics-panel-head">
+                  <div>
+                    <h3>Network Centrality &amp; Key Hubs</h3>
+                    <p>
+                      Composite score combining partner degree, transfer volume,
+                      and 2-hop PageRank importance
+                    </p>
+                  </div>
+                </div>
+                {!networkData?.centrality?.topNodes?.length ? (
+                  <div className="analytics-chart-empty" role="status">
+                    No connected graph nodes available yet for{" "}
+                    {selectedTokenSymbol}.
+                  </div>
+                ) : (
+                  <div className="analytics-table-scroll">
+                    <table className="analytics-entities-table">
+                      <thead>
+                        <tr>
+                          <th>Rank</th>
+                          <th>Wallet / Label</th>
+                          <th>Centrality</th>
+                          <th>Partners</th>
+                          <th>Flow Volume</th>
+                          <th>2-Hop Reach</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {networkData.centrality.topNodes.map((hub) => (
+                          <tr key={hub.address}>
+                            <td>
+                              <strong>#{hub.rank}</strong>
+                            </td>
+                            <td>
+                              <div className="analytics-entity-name">
+                                <strong>
+                                  {hub.label || shortenAddress(hub.address)}
+                                </strong>
+                                <span>{shortenAddress(hub.address)}</span>
+                              </div>
+                            </td>
+                            <td>
+                              <div className="analytics-centrality-cell">
+                                <strong>
+                                  {Number(hub.centralityScore ?? 0).toFixed(1)}
+                                </strong>
+                                <div className="analytics-centrality-track">
+                                  <div
+                                    className="analytics-centrality-fill"
+                                    style={{
+                                      width: `${Math.max(4, Math.min(100, Number(hub.centralityScore ?? 0)))}%`,
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              {Number(hub.degree ?? 0).toLocaleString()}
+                            </td>
+                            <td>{fmtTokenAmount(hub.totalVolume)}</td>
+                            <td>
+                              {Number(hub.twoHopReach ?? 0).toLocaleString()}
+                            </td>
+                            <td>
+                              <div className="analytics-row-actions">
+                                <button
+                                  type="button"
+                                  className="analytics-row-btn"
+                                  onClick={() => onLocateAddress?.(hub.address)}
+                                >
+                                  Locate
+                                </button>
+                                <button
+                                  type="button"
+                                  className="analytics-row-btn"
+                                  onClick={() =>
+                                    onOpenAddressTransactions?.(
+                                      hub.address,
+                                      hub.label,
+                                    )
+                                  }
+                                >
+                                  View Tx
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </article>
+
+              <article className="analytics-panel-card analytics-full-card">
+                <div className="analytics-panel-head">
+                  <div>
+                    <h3>Multi-Token Whales (&quot;Smart Money&quot;)</h3>
+                    <p>
+                      Top diversified {selectedTokenSymbol} holders — click any
+                      held token chip to jump straight to that wallet on its
+                      map
+                    </p>
+                  </div>
+                </div>
+                {!networkData?.smartMoneyHolders?.length ? (
+                  <div className="analytics-chart-empty" role="status">
+                    No multi-token holders found in this scope.
+                  </div>
+                ) : (
+                  <div className="analytics-table-scroll">
+                    <table className="analytics-entities-table">
+                      <thead>
+                        <tr>
+                          <th>Wallet / Label</th>
+                          <th>{selectedTokenSymbol} Balance</th>
+                          <th>Tokens</th>
+                          <th>Other Holdings</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {networkData.smartMoneyHolders.map((holder) => (
+                          <tr key={holder.address}>
+                            <td>
+                              <div className="analytics-entity-name">
+                                <strong>
+                                  {holder.label ||
+                                    shortenAddress(holder.address)}
+                                </strong>
+                                <span>{shortenAddress(holder.address)}</span>
+                              </div>
+                            </td>
+                            <td>
+                              {fmtTokenAmount(holder.baseBalance)}{" "}
+                              <span className="analytics-whale-share">
+                                ({Number(holder.baseSharePct ?? 0).toFixed(2)}%)
+                              </span>
+                            </td>
+                            <td>
+                              <span className="analytics-panel-chip">
+                                {holder.tokenCount} tokens
+                              </span>
+                            </td>
+                            <td>
+                              <div className="analytics-portfolio-cell">
+                                {(holder.otherTokens || []).map((other) => (
+                                  <button
+                                    key={other.tokenSymbol}
+                                    type="button"
+                                    className="analytics-portfolio-chip"
+                                    onClick={() =>
+                                      onSwitchTokenAndLocateAddress?.(
+                                        other.tokenSymbol,
+                                        holder.address,
+                                      )
+                                    }
+                                    title={`Switch to ${other.tokenSymbol} and locate ${holder.address} (${fmtTokenAmount(other.balance)} ${other.tokenSymbol})`}
+                                  >
+                                    {other.tokenSymbol} ·{" "}
+                                    {fmtTokenAmount(other.balance)}
+                                  </button>
+                                ))}
+                              </div>
+                            </td>
+                            <td>
+                              <div className="analytics-row-actions">
+                                <button
+                                  type="button"
+                                  className="analytics-row-btn"
+                                  onClick={() =>
+                                    onLocateAddress?.(holder.address)
+                                  }
+                                >
+                                  Locate
+                                </button>
+                                <button
+                                  type="button"
+                                  className="analytics-row-btn"
+                                  onClick={() =>
+                                    onOpenAddressTransactions?.(
+                                      holder.address,
+                                      holder.label,
+                                    )
+                                  }
+                                >
+                                  View Tx
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 )}
               </article>

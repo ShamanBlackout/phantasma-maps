@@ -298,6 +298,26 @@ export function createAnalyticsFlowsEndpoint(
   return `${normalizeBase(baseUrl)}/analytics/tokens/${encodeURIComponent(tokenSymbol)}/flows?${params.toString()}`;
 }
 
+export function createAnalyticsNetworkEndpoint(
+  baseUrl,
+  tokenSymbol,
+  { includeContracts = false, limit = 15 } = {},
+) {
+  const normalizedLimit =
+    Number.isFinite(Number(limit)) && Number(limit) > 0
+      ? Math.min(50, Math.max(5, Math.floor(Number(limit))))
+      : 15;
+  const params = new URLSearchParams({
+    includeContracts: includeContracts ? "true" : "false",
+    limit: String(normalizedLimit),
+  });
+  return `${normalizeBase(baseUrl)}/analytics/tokens/${encodeURIComponent(tokenSymbol)}/network?${params.toString()}`;
+}
+
+export function createWalletIntelEndpoint(baseUrl, address, tokenSymbol) {
+  return `${normalizeBase(baseUrl)}/tokens/${encodeURIComponent(tokenSymbol)}/wallet-intel/${encodeURIComponent(address)}`;
+}
+
 // ── Fetch helpers ─────────────────────────────────────────────────────────────
 
 function buildApiError(defaultMessage, result) {
@@ -587,6 +607,65 @@ export async function fetchTokenFlowAnalytics(
   if (!result.ok) {
     throw buildApiError(
       `Token flow analytics request failed (HTTP ${result.status})`,
+      result,
+    );
+  }
+
+  return result.payload?.data ?? result.payload ?? null;
+}
+
+export async function fetchTokenNetworkAnalytics(
+  baseUrl,
+  timeoutMs,
+  tokenSymbol,
+  { includeContracts = false, limit = 15 } = {},
+) {
+  const normalizedTokenSymbol = String(tokenSymbol || "").trim();
+  if (!normalizedTokenSymbol) {
+    return null;
+  }
+
+  const endpoint = createAnalyticsNetworkEndpoint(
+    baseUrl,
+    normalizedTokenSymbol,
+    { includeContracts, limit },
+  );
+  const result = await fetchJsonWithTimeout(endpoint, {}, timeoutMs);
+
+  if (!result.ok) {
+    throw buildApiError(
+      `Token network analytics request failed (HTTP ${result.status})`,
+      result,
+    );
+  }
+
+  return result.payload?.data ?? result.payload ?? null;
+}
+
+export async function fetchWalletIntel(
+  baseUrl,
+  timeoutMs,
+  address,
+  tokenSymbol,
+) {
+  const normalizedAddress = String(address || "").trim();
+  const normalizedTokenSymbol = String(tokenSymbol || "").trim();
+  if (!normalizedAddress || !normalizedTokenSymbol) {
+    return null;
+  }
+
+  const endpoint = createWalletIntelEndpoint(
+    baseUrl,
+    normalizedAddress,
+    normalizedTokenSymbol,
+  );
+  const result = await fetchJsonWithTimeout(endpoint, {}, timeoutMs, {
+    maxRetries: 0,
+  });
+
+  if (!result.ok) {
+    throw buildApiError(
+      `Wallet intel request failed (HTTP ${result.status})`,
       result,
     );
   }
