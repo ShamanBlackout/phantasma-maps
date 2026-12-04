@@ -316,6 +316,24 @@ function drawOrbitalRadarGrid(
   context.globalAlpha = 1;
 }
 
+function drawOrbitalArrowhead(context, tipX, tipY, angle, strokeColor, alpha) {
+  const headLen = 6.5;
+  context.beginPath();
+  context.moveTo(tipX, tipY);
+  context.lineTo(
+    tipX - headLen * Math.cos(angle - Math.PI / 6),
+    tipY - headLen * Math.sin(angle - Math.PI / 6),
+  );
+  context.lineTo(
+    tipX - headLen * Math.cos(angle + Math.PI / 6),
+    tipY - headLen * Math.sin(angle + Math.PI / 6),
+  );
+  context.closePath?.();
+  context.fillStyle = strokeColor;
+  context.globalAlpha = Math.min(1, alpha + 0.08);
+  context.fill();
+}
+
 function drawOrbitalLinkArc(
   context,
   link,
@@ -327,6 +345,7 @@ function drawOrbitalLinkArc(
   alpha,
   showArrow,
   pulseProgress = null,
+  hasOpposingLink = false,
 ) {
   const sx = link.source.x;
   const sy = link.source.y;
@@ -354,6 +373,13 @@ function drawOrbitalLinkArc(
     ctrlY = my + (vy / vLen) * pull;
   }
 
+  // Separate opposing edges (A->B and B->A) laterally so both arcs and arrows stay legible.
+  if (hasOpposingLink) {
+    const bowOffset = Math.min(26, Math.max(12, dist * 0.12));
+    ctrlX += (-dy / dist) * bowOffset;
+    ctrlY += (dx / dist) * bowOffset;
+  }
+
   context.beginPath();
   context.moveTo(sx, sy);
   if (typeof context.quadraticCurveTo === "function") {
@@ -367,27 +393,29 @@ function drawOrbitalLinkArc(
   context.stroke();
 
   if (showArrow) {
-    const tangentX = tx - ctrlX;
-    const tangentY = ty - ctrlY;
-    const angle = Math.atan2(tangentY, tangentX);
+    const targetAngle = Math.atan2(ty - ctrlY, tx - ctrlX);
     const targetOffset = (link.target.orbitalHitRadius || 10) + 4;
-    const tipX = tx - Math.cos(angle) * targetOffset;
-    const tipY = ty - Math.sin(angle) * targetOffset;
-    const headLen = 6.5;
-    context.beginPath();
-    context.moveTo(tipX, tipY);
-    context.lineTo(
-      tipX - headLen * Math.cos(angle - Math.PI / 6),
-      tipY - headLen * Math.sin(angle - Math.PI / 6),
+    drawOrbitalArrowhead(
+      context,
+      tx - Math.cos(targetAngle) * targetOffset,
+      ty - Math.sin(targetAngle) * targetOffset,
+      targetAngle,
+      strokeColor,
+      alpha,
     );
-    context.lineTo(
-      tipX - headLen * Math.cos(angle + Math.PI / 6),
-      tipY - headLen * Math.sin(angle + Math.PI / 6),
-    );
-    context.closePath?.();
-    context.fillStyle = strokeColor;
-    context.globalAlpha = Math.min(1, alpha + 0.08);
-    context.fill();
+
+    if (link.bidirectional) {
+      const sourceAngle = Math.atan2(sy - ctrlY, sx - ctrlX);
+      const sourceOffset = (link.source.orbitalHitRadius || 10) + 4;
+      drawOrbitalArrowhead(
+        context,
+        sx - Math.cos(sourceAngle) * sourceOffset,
+        sy - Math.sin(sourceAngle) * sourceOffset,
+        sourceAngle,
+        strokeColor,
+        alpha,
+      );
+    }
   }
 
   // Directional glowing pulse dot traveling from source -> target along quadratic Bezier
@@ -1153,6 +1181,9 @@ function DesktopOrbitalRadarMap({
 
       const isIdleRadar = !activeNodeId && !hasTrace;
       const nowMs = performance.now();
+      const directedLinkKeySet = new Set(
+        simLinks.map((item) => `${item.source.id}->${item.target.id}`),
+      );
 
       // 1. Curved luminous Bezier transfer arcs + arrowheads + directional pulses
       simLinks.forEach((link, index) => {
@@ -1165,6 +1196,7 @@ function DesktopOrbitalRadarMap({
         }
 
         const linkKey = `${sourceId}->${targetId}`;
+        const hasOpposingLink = directedLinkKeySet.has(`${targetId}->${sourceId}`);
         const traceColor = traceLinkColorMap.get(linkKey);
         const isTraced = traceLinkSet.has(linkKey) || Boolean(traceColor);
 
@@ -1220,6 +1252,7 @@ function DesktopOrbitalRadarMap({
           alpha,
           !isIdleRadar && isActiveArc,
           pulseProgress,
+          hasOpposingLink,
         );
       });
 

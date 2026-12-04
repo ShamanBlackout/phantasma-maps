@@ -11,6 +11,46 @@ export function getLinkEndpointId(endpoint) {
   return String(endpoint || "").trim();
 }
 
+function readDirectionalConnectionMetrics(connection) {
+  if (!connection || typeof connection !== "object") {
+    return {
+      hasDirection: false,
+      sentCount: 0,
+      receivedCount: 0,
+      sentVolume: 0,
+      receivedVolume: 0,
+    };
+  }
+
+  const hasDirection =
+    connection.sentCount !== undefined ||
+    connection.receivedCount !== undefined ||
+    connection.sentVolume !== undefined ||
+    connection.receivedVolume !== undefined ||
+    connection.sent_count !== undefined ||
+    connection.received_count !== undefined ||
+    connection.sent_volume !== undefined ||
+    connection.received_volume !== undefined;
+
+  return {
+    hasDirection,
+    sentCount: Math.max(
+      0,
+      Math.floor(Number(connection.sentCount ?? connection.sent_count) || 0),
+    ),
+    receivedCount: Math.max(
+      0,
+      Math.floor(
+        Number(connection.receivedCount ?? connection.received_count) || 0,
+      ),
+    ),
+    sentVolume: normalizeAmount(connection.sentVolume ?? connection.sent_volume),
+    receivedVolume: normalizeAmount(
+      connection.receivedVolume ?? connection.received_volume,
+    ),
+  };
+}
+
 export function buildTopHoldersGraph(graphData, holderLimit = 10) {
   const safeNodes = Array.isArray(graphData?.nodes) ? graphData.nodes : [];
   const safeLinks = Array.isArray(graphData?.links) ? graphData.links : [];
@@ -137,21 +177,71 @@ export function buildTopHoldersConnectionsGraph({
       const counterpartyId = String(entry?.counterparty || "").trim();
       if (!counterpartyId || counterpartyId === holderId) return;
 
-      // Connection summaries are already normalized and include both directions.
-      const normalizedVolume = normalizeAmount(entry?.totalVolume);
+      const normalizedVolume = normalizeAmount(
+        entry?.totalVolume ?? entry?.total_volume,
+      );
       const txCount = Math.max(
         1,
-        Math.floor(Number(entry?.transactionCount) || 0),
+        Math.floor(Number(entry?.transactionCount ?? entry?.transaction_count) || 0),
       );
-      const linkKey = [holderId, counterpartyId].sort().join("->");
-      if (linkMap.has(linkKey)) return;
+      const dir = readDirectionalConnectionMetrics(entry);
 
-      if (!holderAddressSet.has(counterpartyId)) {
+      if (!holderAddressSet.has(counterpartyId) && !nodeBalanceMap.has(counterpartyId)) {
         nodeBalanceMap.set(
           counterpartyId,
           normalizeAmount(fallbackNodeById.get(counterpartyId)?.value),
         );
       }
+
+      if (
+        dir.hasDirection &&
+        (dir.sentCount > 0 ||
+          dir.sentVolume > 0 ||
+          dir.receivedCount > 0 ||
+          dir.receivedVolume > 0)
+      ) {
+        if (dir.sentCount > 0 || dir.sentVolume > 0) {
+          const sentKey = `${holderId}->${counterpartyId}`;
+          if (!linkMap.has(sentKey)) {
+            const count = dir.sentCount || 1;
+            ensureStats(holderId).sentTransactions += count;
+            ensureStats(counterpartyId).receivedTransactions += count;
+            addTransactionCount(holderId, count);
+            addTransactionCount(counterpartyId, count);
+            linkMap.set(sentKey, {
+              source: holderId,
+              target: counterpartyId,
+              transactionVolume: dir.sentVolume,
+              sentTransactions: count,
+              receivedTransactions: 0,
+              transactionHash: "",
+            });
+          }
+        }
+        if (dir.receivedCount > 0 || dir.receivedVolume > 0) {
+          const receivedKey = `${counterpartyId}->${holderId}`;
+          if (!linkMap.has(receivedKey)) {
+            const count = dir.receivedCount || 1;
+            ensureStats(counterpartyId).sentTransactions += count;
+            ensureStats(holderId).receivedTransactions += count;
+            addTransactionCount(counterpartyId, count);
+            addTransactionCount(holderId, count);
+            linkMap.set(receivedKey, {
+              source: counterpartyId,
+              target: holderId,
+              transactionVolume: dir.receivedVolume,
+              sentTransactions: 0,
+              receivedTransactions: count,
+              transactionHash: "",
+            });
+          }
+        }
+        return;
+      }
+
+      // Legacy summary fallback when API has no directional metrics.
+      const linkKey = [holderId, counterpartyId].sort().join("->");
+      if (linkMap.has(linkKey)) return;
 
       const holderStats = ensureStats(holderId);
       holderStats.sentTransactions += txCount;
@@ -339,6 +429,7 @@ export function buildConnectionsGraphFromConnections(
   const links = [];
   const nodeIds = new Set([normalizedRoot]);
   let rootTransactionCount = 0;
+  let hasDirectionalRows = false;
 
   connections.forEach((connection) => {
     const counterparty = String(connection?.counterparty || "").trim();
@@ -356,16 +447,60 @@ export function buildConnectionsGraphFromConnections(
       connection?.transactionCount ?? connection?.transaction_count,
       0,
     );
+    const dir = readDirectionalConnectionMetrics(connection);
+
+    nodeIds.add(counterparty);
+
+    if (
+      dir.hasDirection &&
+      (dir.sentCount > 0 ||
+        dir.sentVolume > 0 ||
+        dir.receivedCount > 0 ||
+        dir.receivedVolume > 0)
+    ) {
+      hasDirectionalRows = true;
+
+      if (dir.sentCount > 0 || dir.sentVolume > 0) {
+        const count = dir.sentCount || 1;
+        links.push({
+          source: normalizedRoot,
+          target: counterparty,
+          transactionVolume: dir.sentVolume,
+          sentTransactions: count,
+          receivedTransactions: 0,
+        });
+        ensureNodeStats(normalizedRoot).sentTransactions += count;
+        ensureNodeStats(counterparty).receivedTransactions += count;
+      }
+
+      if (dir.receivedCount > 0 || dir.receivedVolume > 0) {
+        const count = dir.receivedCount || 1;
+        links.push({
+          source: counterparty,
+          target: normalizedRoot,
+          transactionVolume: dir.receivedVolume,
+          sentTransactions: 0,
+          receivedTransactions: count,
+        });
+        ensureNodeStats(counterparty).sentTransactions += count;
+        ensureNodeStats(normalizedRoot).receivedTransactions += count;
+      }
+
+      const rowTxCount = dir.sentCount + dir.receivedCount || transactionCount;
+      addNodeTransactionCount(counterparty, rowTxCount);
+      rootTransactionCount += rowTxCount;
+      return;
+    }
 
     links.push({
       source: normalizedRoot,
       target: counterparty,
+      bidirectional: true,
       transactionVolume: volume,
       sentTransactions: transactionCount,
       receivedTransactions: transactionCount,
     });
 
-    nodeIds.add(counterparty);
     ensureNodeStats(counterparty).receivedTransactions += transactionCount;
     addNodeTransactionCount(counterparty, transactionCount);
     rootTransactionCount += transactionCount;
@@ -373,8 +508,10 @@ export function buildConnectionsGraphFromConnections(
 
   if (!links.length) return null;
 
-  ensureNodeStats(normalizedRoot).sentTransactions = rootTransactionCount;
-  ensureNodeStats(normalizedRoot).receivedTransactions = rootTransactionCount;
+  if (!hasDirectionalRows) {
+    ensureNodeStats(normalizedRoot).sentTransactions = rootTransactionCount;
+    ensureNodeStats(normalizedRoot).receivedTransactions = rootTransactionCount;
+  }
   nodeTransactionCounts.set(normalizedRoot, rootTransactionCount);
 
   const baseNodes = [...nodeIds].map((nodeId) => {
