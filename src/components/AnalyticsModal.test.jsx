@@ -409,4 +409,75 @@ describe("AnalyticsModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
+
+  test("renders Gen3 supply coverage banner and tracked-vs-total Nakamoto context for partial coverage", () => {
+    const PARTIAL_HEALTH = {
+      ...SAMPLE_HEALTH,
+      trackedSupply: 690000,
+      currentSupply: 1000000,
+      untrackedSupply: 310000,
+      supplyCoveragePct: 69,
+      concentration: {
+        ...SAMPLE_HEALTH.concentration,
+        nakamotoCoefficient: 42,
+        nakamotoTrackedCoefficient: 8,
+        supplyBasis: "current_supply",
+        top10Share: 36.4,
+      },
+    };
+
+    render(
+      <AnalyticsModal
+        isOpen
+        selectedTokenSymbol="SOUL"
+        activeTab="health"
+        windowDays={30}
+        healthData={PARTIAL_HEALTH}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Gen3 Tracked Supply Coverage")).toBeInTheDocument();
+    expect(screen.getByText(/69\.0%/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Gen3 indexer only captures transfers from Gen3 onward/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText("42")).toBeInTheDocument();
+    expect(screen.getByText(/Top 10: 36\.4%/)).toBeInTheDocument();
+    expect(screen.getByText(/Gen3 tracked ≥50%: 8/)).toBeInTheDocument();
+  });
+
+  test("renders N/A Nakamoto coefficient when Gen3 tracked supply is below 50% of total supply", () => {
+    const SUB_HALF_HEALTH = {
+      ...SAMPLE_HEALTH,
+      trackedSupply: 400000,
+      currentSupply: 1000000,
+      untrackedSupply: 600000,
+      supplyCoveragePct: 40,
+      concentration: {
+        ...SAMPLE_HEALTH.concentration,
+        nakamotoCoefficient: null,
+        nakamotoTrackedCoefficient: 5,
+        supplyBasis: "current_supply",
+        top10Share: 31.2,
+      },
+    };
+
+    render(
+      <AnalyticsModal
+        isOpen
+        selectedTokenSymbol="SOUL"
+        activeTab="health"
+        windowDays={30}
+        healthData={SUB_HALF_HEALTH}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("N/A")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Gen3 tracked supply <50% of total/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Gen3 tracked ≥50%: 5/)).toBeInTheDocument();
+  });
 });

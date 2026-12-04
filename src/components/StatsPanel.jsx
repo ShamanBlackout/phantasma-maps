@@ -610,7 +610,27 @@ export default function StatsPanel({
                   </span>
                   <strong className="stats-analytics-pill-val">
                     {analyticsHealthSummary?.concentration
-                      ? `Nak ${analyticsHealthSummary.concentration.nakamotoCoefficient} · HHI ${Math.round(analyticsHealthSummary.concentration.hhiIndex).toLocaleString()}`
+                      ? `Nak ${
+                          analyticsHealthSummary.concentration
+                            .nakamotoCoefficient !== null &&
+                          analyticsHealthSummary.concentration
+                            .nakamotoCoefficient !== undefined &&
+                          Number.isFinite(
+                            Number(
+                              analyticsHealthSummary.concentration
+                                .nakamotoCoefficient,
+                            ),
+                          ) &&
+                          Number(
+                            analyticsHealthSummary.concentration
+                              .nakamotoCoefficient,
+                          ) > 0
+                            ? Number(
+                                analyticsHealthSummary.concentration
+                                  .nakamotoCoefficient,
+                              ).toLocaleString()
+                            : "N/A"
+                        } · HHI ${Math.round(analyticsHealthSummary.concentration.hhiIndex).toLocaleString()}`
                       : "Inspect →"}
                   </strong>
                 </button>
