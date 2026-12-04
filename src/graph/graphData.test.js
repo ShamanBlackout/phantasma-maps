@@ -4,7 +4,10 @@ import {
   buildNeighborFocusedGraph,
   buildTracePathGraph,
 } from "./graphData";
-import { buildTopHoldersConnectionsGraph } from "./graphBuilders";
+import {
+  buildConnectionsGraphFromConnections,
+  buildTopHoldersConnectionsGraph,
+} from "./graphBuilders";
 import { fmtTokenAmount, fmtUsdAmount, formatCompactNumber, formatCompactPercent } from "../lib/format";
 
 test("holder enrichment counts normalized bidirectional connections once", () => {
@@ -300,4 +303,139 @@ test("preserves aggregated transaction counts and formats huge supplies compactl
   expect(formatCompactPercent(-3.118)).toBe("-3.12%");
   expect(formatCompactPercent(1250.4)).toBe("+1,250%");
   expect(formatCompactPercent(314280.02)).toBe("+314.28K%");
+});
+
+test("buildConnectionsGraphFromConnections emits real transfer directions instead of forcing root->counterparty", () => {
+  const rootAddr = "P2K5Ken3qn2jNVrhFHmjAEWGwX8deegJBAy8Kqo5Vsqtenz";
+  const senderAddr = "P2KDuMWNtP1LRwZee6nWu3gKypnAf8mSTBS5yzwAeLUiUyg";
+  const receiverAddr = "P2K3pjd8RokaqxrDrYzE5Ff4p14rkmGjFadpULuJjDVBWkA";
+  const twoWayAddr = "P2KJ22CPRHp6TwMvWTEnE4LczthuBdZUZFqbR5KGyhF9pC3";
+
+  const fallbackGraph = {
+    nodes: [
+      { id: rootAddr, value: 1000 },
+      { id: senderAddr, value: 500 },
+      { id: receiverAddr, value: 200 },
+      { id: twoWayAddr, value: 300 },
+    ],
+  };
+
+  const graph = buildConnectionsGraphFromConnections(
+    [
+      {
+        counterparty: senderAddr,
+        totalVolume: 501000,
+        transactionCount: 2,
+        sentVolume: 0,
+        receivedVolume: 501000,
+        sentCount: 0,
+        receivedCount: 2,
+      },
+      {
+        counterparty: receiverAddr,
+        totalVolume: 1641000,
+        transactionCount: 4,
+        sentVolume: 1641000,
+        receivedVolume: 0,
+        sentCount: 4,
+        receivedCount: 0,
+      },
+      {
+        counterparty: twoWayAddr,
+        totalVolume: 300,
+        transactionCount: 3,
+        sentVolume: 100,
+        receivedVolume: 200,
+        sentCount: 1,
+        receivedCount: 2,
+      },
+    ],
+    rootAddr,
+    fallbackGraph,
+    10000,
+    0,
+  );
+
+  expect(graph.links).toEqual([
+    {
+      source: senderAddr,
+      target: rootAddr,
+      transactionVolume: 501000,
+      sentTransactions: 0,
+      receivedTransactions: 2,
+    },
+    {
+      source: rootAddr,
+      target: receiverAddr,
+      transactionVolume: 1641000,
+      sentTransactions: 4,
+      receivedTransactions: 0,
+    },
+    {
+      source: rootAddr,
+      target: twoWayAddr,
+      transactionVolume: 100,
+      sentTransactions: 1,
+      receivedTransactions: 0,
+    },
+    {
+      source: twoWayAddr,
+      target: rootAddr,
+      transactionVolume: 200,
+      sentTransactions: 0,
+      receivedTransactions: 2,
+    },
+  ]);
+
+  const rootNode = graph.nodes.find((n) => n.id === rootAddr);
+  expect(rootNode.sentTransactions).toBe(5);
+  expect(rootNode.receivedTransactions).toBe(4);
+
+  const legacyGraph = buildConnectionsGraphFromConnections(
+    [{ counterparty: senderAddr, totalVolume: 500, transactionCount: 2 }],
+    rootAddr,
+    fallbackGraph,
+    10000,
+    0,
+  );
+  expect(legacyGraph.links[0]).toMatchObject({
+    source: rootAddr,
+    target: senderAddr,
+    bidirectional: true,
+    transactionVolume: 500,
+  });
+
+  const topGraph = buildTopHoldersConnectionsGraph({
+    topHolders: [{ address: rootAddr, netBalance: "1000" }],
+    connectionsByAddress: [
+      {
+        address: rootAddr,
+        items: [
+          {
+            counterparty: senderAddr,
+            totalVolume: 501000,
+            transactionCount: 2,
+            sentVolume: 0,
+            receivedVolume: 501000,
+            sentCount: 0,
+            receivedCount: 2,
+          },
+        ],
+      },
+    ],
+    fallbackGraph,
+    currentSupply: 10000,
+    decimals: 0,
+  });
+
+  expect(topGraph.links).toEqual([
+    {
+      source: senderAddr,
+      target: rootAddr,
+      transactionVolume: 501000,
+      sentTransactions: 0,
+      receivedTransactions: 2,
+      transactionHash: "",
+    },
+  ]);
 });
