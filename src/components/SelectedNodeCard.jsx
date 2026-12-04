@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import SparklineSvg from "./SparklineSvg";
+import TokenIcon from "./TokenIcon";
 import { resolveWalletIdentity } from "../lib/walletLabels";
 
 function SelectedNodeCard({
@@ -32,15 +33,21 @@ function SelectedNodeCard({
   onSaveWalletAlias,
   onTraceFromWallet,
   onShareSnapshot,
+  walletIntel = null,
+  isWalletIntelLoading = false,
+  tokenIconSet = null,
+  onSwitchTokenAndLocateAddress,
 }) {
   const hasMinimumConnectionBalance = Number(connectionMinAmount) > 0;
   const [isEditingAlias, setIsEditingAlias] = useState(false);
   const [aliasDraft, setAliasDraft] = useState(walletAlias || "");
+  const [isLabelHistoryOpen, setIsLabelHistoryOpen] = useState(false);
   const identity = resolveWalletIdentity(node, walletAlias);
 
   useEffect(() => {
     setAliasDraft(walletAlias || "");
     setIsEditingAlias(false);
+    setIsLabelHistoryOpen(false);
   }, [node?.id, walletAlias]);
 
   function handleAliasSubmit(event) {
@@ -289,6 +296,131 @@ function SelectedNodeCard({
           </>
         )}
       </div>
+      {(() => {
+        const otherHoldings = (
+          Array.isArray(walletIntel?.holdings) ? walletIntel.holdings : []
+        ).filter((item) => !item?.isCurrentToken && item?.tokenSymbol);
+        const walletCentrality = walletIntel?.centrality || null;
+        const walletLabelHistory = Array.isArray(walletIntel?.labelHistory)
+          ? walletIntel.labelHistory
+          : [];
+        if (
+          !isWalletIntelLoading &&
+          !walletCentrality &&
+          otherHoldings.length === 0 &&
+          walletLabelHistory.length === 0
+        ) {
+          return null;
+        }
+
+        return (
+          <div
+            className="wallet-intel-section"
+            aria-label="Wallet network and cross-token intelligence"
+          >
+            {isWalletIntelLoading && !walletIntel ? (
+              <div className="wallet-intel-loading">
+                Loading network &amp; portfolio intel...
+              </div>
+            ) : null}
+
+            {walletCentrality ? (
+              <div className="wallet-centrality-strip">
+                <div className="wallet-centrality-stat">
+                  <span>Centrality</span>
+                  <strong>
+                    {Number(walletCentrality.centralityScore ?? 0).toFixed(1)}
+                    /100
+                  </strong>
+                </div>
+                <div className="wallet-centrality-stat">
+                  <span>Rank</span>
+                  <strong>
+                    #
+                    {Number(walletCentrality.rank ?? 0).toLocaleString()}
+                    {walletCentrality.totalConnectedNodes
+                      ? ` / ${Number(walletCentrality.totalConnectedNodes).toLocaleString()}`
+                      : ""}
+                  </strong>
+                </div>
+                <div className="wallet-centrality-stat">
+                  <span>Partners</span>
+                  <strong>
+                    {Number(walletCentrality.degree ?? 0).toLocaleString()}
+                  </strong>
+                </div>
+              </div>
+            ) : null}
+
+            {otherHoldings.length > 0 ? (
+              <div className="wallet-portfolio-block">
+                <div className="wallet-intel-kicker">Also holds</div>
+                <div className="wallet-portfolio-chips">
+                  {otherHoldings.map((holding) => (
+                    <button
+                      key={holding.tokenSymbol}
+                      type="button"
+                      className="wallet-portfolio-chip"
+                      onClick={() =>
+                        onSwitchTokenAndLocateAddress?.(
+                          holding.tokenSymbol,
+                          node.id,
+                        )
+                      }
+                      title={`Switch to ${holding.tokenSymbol} and locate ${node.shortAddr || node.id} (${fmtTokenAmount(holding.balance)} ${holding.tokenSymbol})`}
+                    >
+                      <TokenIcon
+                        symbol={holding.tokenSymbol}
+                        hasOnChainIcon={Boolean(
+                          tokenIconSet?.has(holding.tokenSymbol),
+                        )}
+                        size={13}
+                      />
+                      <span className="wallet-portfolio-symbol">
+                        {holding.tokenSymbol}
+                      </span>
+                      <span className="wallet-portfolio-bal">
+                        {fmtTokenAmount(holding.balance)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {walletLabelHistory.length > 0 ? (
+              <div className="wallet-label-history-block">
+                <button
+                  type="button"
+                  className="wallet-label-history-toggle"
+                  aria-expanded={isLabelHistoryOpen}
+                  onClick={() => setIsLabelHistoryOpen((open) => !open)}
+                >
+                  <span>Label history ({walletLabelHistory.length})</span>
+                  <span aria-hidden="true">
+                    {isLabelHistoryOpen ? "▴" : "▾"}
+                  </span>
+                </button>
+                {isLabelHistoryOpen ? (
+                  <div className="wallet-label-history-list">
+                    {walletLabelHistory.map((entry) => (
+                      <div key={entry.id} className="wallet-label-history-row">
+                        <span className="wallet-label-transition-text">
+                          {entry.previousLabel || "Unlabeled"} →{" "}
+                          <strong>{entry.newLabel || "Unlabeled"}</strong>
+                        </span>
+                        <span className="wallet-label-transition-date">
+                          {String(entry.changedAt || "").slice(0, 10)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        );
+      })()}
       <div className="selected-node-actions">
         <div className="map-selected-actions-title">Actions</div>
         <div className="map-selected-connection-filter">
