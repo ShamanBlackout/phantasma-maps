@@ -138,6 +138,44 @@ export default function AnalyticsModal({
   if (!isOpen) return null;
 
   const hasPrice = Number.isFinite(Number(tokenPrice)) && Number(tokenPrice) > 0;
+  const trackedSupplyVal = Math.max(
+    0,
+    Number(healthData?.trackedSupply ?? 0) || 0,
+  );
+  const currentSupplyVal = Math.max(
+    0,
+    Number(healthData?.currentSupply ?? 0) || 0,
+  );
+  const effectiveSupplyVal =
+    currentSupplyVal > 0 ? currentSupplyVal : trackedSupplyVal;
+  const rawUntracked = healthData?.untrackedSupply;
+  const untrackedSupplyVal =
+    rawUntracked !== null &&
+    rawUntracked !== undefined &&
+    Number.isFinite(Number(rawUntracked))
+      ? Math.max(0, Number(rawUntracked))
+      : Math.max(0, effectiveSupplyVal - trackedSupplyVal);
+  const rawCoveragePct = healthData?.supplyCoveragePct;
+  const supplyCoveragePct =
+    rawCoveragePct !== null &&
+    rawCoveragePct !== undefined &&
+    Number.isFinite(Number(rawCoveragePct))
+      ? Math.min(100, Math.max(0, Number(rawCoveragePct)))
+      : effectiveSupplyVal > 0
+        ? Math.min(100, Math.max(0, (trackedSupplyVal / effectiveSupplyVal) * 100))
+        : 0;
+  const hasPartialCoverage =
+    Boolean(healthData) && effectiveSupplyVal > 0 && supplyCoveragePct < 99.5;
+  const rawNakamoto = healthData?.concentration?.nakamotoCoefficient;
+  const hasNumericNakamoto =
+    rawNakamoto !== null &&
+    rawNakamoto !== undefined &&
+    Number.isFinite(Number(rawNakamoto)) &&
+    Number(rawNakamoto) > 0;
+  const nakamotoValue = hasNumericNakamoto ? Number(rawNakamoto) : null;
+  const nakamotoTrackedVal = Number(
+    healthData?.concentration?.nakamotoTrackedCoefficient ?? 0,
+  );
   const dexTotalVol =
     Number(flowsData?.dex?.totalBuyVolume ?? 0) +
     Number(flowsData?.dex?.totalSellVolume ?? 0);
@@ -295,25 +333,74 @@ export default function AnalyticsModal({
               role="tabpanel"
               aria-label="Token Health"
             >
+              {healthData ? (
+                <div className="analytics-coverage-banner">
+                  <div className="analytics-coverage-head">
+                    <span className="analytics-coverage-title">
+                      Gen3 Tracked Supply Coverage
+                    </span>
+                    <strong className="analytics-coverage-metric">
+                      {fmtTokenAmount(trackedSupplyVal)} /{" "}
+                      {fmtTokenAmount(effectiveSupplyVal)} {selectedTokenSymbol}{" "}
+                      ({supplyCoveragePct.toFixed(1)}%)
+                    </strong>
+                  </div>
+                  <div
+                    className="analytics-coverage-bar-track"
+                    aria-hidden="true"
+                  >
+                    <div
+                      className="analytics-coverage-bar-fill"
+                      style={{ width: `${supplyCoveragePct}%` }}
+                    />
+                  </div>
+                  <p className="analytics-coverage-note">
+                    {hasPartialCoverage
+                      ? `${fmtTokenAmount(untrackedSupplyVal)} ${selectedTokenSymbol} (${(100 - supplyCoveragePct).toFixed(1)}%) unindexed — Gen3 indexer only captures transfers from Gen3 onward; dormant pre-Gen3 wallets are not included in tracked holders.`
+                      : "Full on-chain supply is represented in Gen3 indexed holder balances."}
+                  </p>
+                </div>
+              ) : null}
+
               <div className="analytics-kpi-grid">
                 <div className="analytics-kpi-card">
                   <span className="analytics-kpi-label">Nakamoto Coeff.</span>
                   <strong className="analytics-kpi-value">
-                    {healthData
-                      ? Number(
-                          healthData.concentration?.nakamotoCoefficient ?? 0,
-                        ).toLocaleString()
-                      : "—"}
+                    {!healthData
+                      ? "—"
+                      : hasNumericNakamoto
+                        ? Number(nakamotoValue).toLocaleString()
+                        : "N/A"}
                   </strong>
                   <span className="analytics-kpi-meta">
-                    Wallets holding ≥50% supply · Top 10:{" "}
-                    {healthData
-                      ? `${Number(healthData.concentration?.top10Share ?? 0).toFixed(1)}%`
-                      : "—"}
+                    {!healthData ? (
+                      "Wallets holding ≥50% total supply · Top 10: —"
+                    ) : hasNumericNakamoto ? (
+                      <>
+                        Wallets holding ≥50% total supply · Top 10:{" "}
+                        {`${Number(healthData.concentration?.top10Share ?? 0).toFixed(1)}%`}
+                        {hasPartialCoverage &&
+                        nakamotoTrackedVal > 0 &&
+                        nakamotoTrackedVal !== Number(nakamotoValue)
+                          ? ` · Gen3 tracked ≥50%: ${nakamotoTrackedVal.toLocaleString()}`
+                          : ""}
+                      </>
+                    ) : (
+                      <>
+                        Gen3 tracked supply &lt;50% of total · Top 10:{" "}
+                        {`${Number(healthData.concentration?.top10Share ?? 0).toFixed(1)}%`}
+                        {nakamotoTrackedVal > 0
+                          ? ` · Gen3 tracked ≥50%: ${nakamotoTrackedVal.toLocaleString()}`
+                          : ""}
+                      </>
+                    )}
                   </span>
                 </div>
 
-                <div className="analytics-kpi-card">
+                <div
+                  className="analytics-kpi-card"
+                  title="Herfindahl-Hirschman Index measured against total supply (tracked lower bound when Gen3 coverage < 100%); Gini coefficient is measured across indexed holders."
+                >
                   <span className="analytics-kpi-label">HHI Index</span>
                   <strong className="analytics-kpi-value">
                     {healthData
@@ -422,7 +509,7 @@ export default function AnalyticsModal({
                     <div>
                       <h3>Token Velocity &amp; Daily Turnover</h3>
                       <p>
-                        Daily transfer volume as a percentage of tracked supply
+                        Daily transfer volume as a percentage of current supply
                       </p>
                     </div>
                   </div>
@@ -437,8 +524,8 @@ export default function AnalyticsModal({
                     <div>
                       <h3>Holder Size Bands</h3>
                       <p>
-                        Address breakdown by share of tracked{" "}
-                        {selectedTokenSymbol} supply
+                        Address breakdown by total supply tier (% of Gen3 tracked
+                        supply)
                       </p>
                     </div>
                     <span className="analytics-panel-chip">
@@ -458,7 +545,10 @@ export default function AnalyticsModal({
                   <div className="analytics-panel-head">
                     <div>
                       <h3>Dormancy / HODL Waves</h3>
-                      <p>Supply share grouped by last on-chain transfer age</p>
+                      <p>
+                        Gen3 tracked supply share grouped by last on-chain
+                        transfer age
+                      </p>
                     </div>
                     <span className="analytics-panel-chip">
                       {healthData
