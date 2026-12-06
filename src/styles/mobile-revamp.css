@@ -413,6 +413,27 @@
     padding: 0;
   }
 
+  .map-lens-bar {
+    position: relative;
+    top: auto;
+    left: auto;
+    order: -1;
+    flex-shrink: 0;
+    align-self: flex-start;
+    max-width: calc(100% - 12px);
+    margin: 2px 6px 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .map-lens-bar.is-insight-hidden {
+    top: auto;
+  }
+
+  .map-lens-bar::-webkit-scrollbar {
+    display: none;
+  }
+
   .app-shell-popout {
     top: 104px;
     left: 10px;

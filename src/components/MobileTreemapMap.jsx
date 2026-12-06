@@ -290,6 +290,20 @@ function drawFlowCurve(
   }
 }
 
+function hexToRgba(hex, alpha) {
+  const clean = String(hex || "").trim().replace("#", "");
+  if (clean.length !== 6) {
+    return `rgba(56, 217, 232, ${alpha})`;
+  }
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
+    return `rgba(56, 217, 232, ${alpha})`;
+  }
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 function MobileTreemapMap({
   nodes = [],
   links = [],
@@ -306,6 +320,9 @@ function MobileTreemapMap({
   tracePathHighlights = [],
   moverNodeIds = [],
   watchlistedNodeIds = [],
+  mapLensMode = "tier",
+  lensOverlay = null,
+  activeLensFilter = "",
   onReady,
 }) {
   const shellRef = useRef(null);
@@ -363,6 +380,9 @@ function MobileTreemapMap({
     tracePathHighlights,
     moverNodeIds,
     watchlistedNodeIds,
+    mapLensMode,
+    lensOverlay,
+    activeLensFilter,
     onNodeClick,
     onNodeDoubleClick,
     onNodeHover,
@@ -706,6 +726,16 @@ function MobileTreemapMap({
           : []
         ).map((id) => String(id || "").trim()),
       );
+      const effectiveLensMode = hasTrace
+        ? "tier"
+        : String(props.mapLensMode || "tier");
+      const lensOverlay = !hasTrace ? props.lensOverlay : null;
+      const activeLensFilter = !hasTrace
+        ? String(props.activeLensFilter || "").trim()
+        : "";
+      const hasLensSpotlight = Boolean(
+        activeLensFilter && lensOverlay?.bucketByKey?.has(activeLensFilter),
+      );
 
       // 1. Cluster containers
       layoutRef.current.groups.forEach((group) => {
@@ -768,13 +798,31 @@ function MobileTreemapMap({
           tileAlpha = 0.38;
         }
 
-        traceRoundedRect(context, tile.x0, tile.y0, tile.width, tile.height, 5);
-        context.fillStyle =
-          isActive || isSearchRoot
+        const nodeLensEntry = lensOverlay?.nodeBucketMap?.get(tile.id) || null;
+        const matchesLensSpotlight =
+          !hasLensSpotlight || nodeLensEntry?.bucketKey === activeLensFilter;
+        if (hasLensSpotlight && !hasTrace && !matchesLensSpotlight) {
+          tileAlpha = Math.min(tileAlpha, 0.22);
+        }
+
+        const useLensHeatmapTint =
+          !hasTrace && effectiveLensMode !== "tier" && Boolean(nodeLensEntry?.color);
+        const isLightTheme = props.colorTheme === "light";
+        const tileFill = useLensHeatmapTint
+          ? isActive || isSearchRoot || (isConnected && activeNodeId)
+            ? hexToRgba(nodeLensEntry.color, isLightTheme ? 0.36 : 0.44)
+            : hexToRgba(nodeLensEntry.color, isLightTheme ? 0.2 : 0.24)
+          : isActive || isSearchRoot
             ? groupPalette.fillActive
             : isConnected && activeNodeId
               ? groupPalette.fillActive
               : groupPalette.fill;
+        const lensBorder = useLensHeatmapTint
+          ? hexToRgba(nodeLensEntry.color, isLightTheme ? 0.72 : 0.78)
+          : groupPalette.border;
+
+        traceRoundedRect(context, tile.x0, tile.y0, tile.width, tile.height, 5);
+        context.fillStyle = tileFill;
         context.globalAlpha = tileAlpha;
         context.fill();
 
@@ -788,7 +836,7 @@ function MobileTreemapMap({
                 ? graphThemeStyle.watchlistRingColor || "#f4b441"
                 : isMover
                   ? graphThemeStyle.moverPulseColor || themeCfg.arrowColor
-                  : groupPalette.border;
+                  : lensBorder;
         context.strokeStyle = strokeColor;
         context.lineWidth = isActive || isSearchRoot ? 2.1 : isTraced ? 1.8 : 1;
         context.globalAlpha = tileAlpha;
@@ -996,6 +1044,9 @@ function MobileTreemapMap({
     hoveredNodeId,
     labelDensityMode,
     moverNodeIds,
+    mapLensMode,
+    lensOverlay,
+    activeLensFilter,
     preserveUnconnectedNodes,
     scheduleRedraw,
     selectedNodeId,

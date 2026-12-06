@@ -5,12 +5,31 @@ import { resolveWalletIdentity } from "../lib/walletLabels";
 import { formatCompactNumber, formatCompactPercent } from "../lib/format";
 import { buildSaturnSwapUrl } from "../lib/saturnLinks";
 import { SATURN_SWAP_BASE_URL } from "../config/appConfig";
+import { MAP_LENS_META, MAP_LENS_MODES } from "../graph/lensOverlays";
 import InvestigationsCard from "./InvestigationsCard";
 import TokenIcon from "./TokenIcon";
 
 const LEGEND_ORDER = ["minor", "medium", "large", "major", "dominant"];
+const FLOW_HORIZON_OPTIONS = ["24h", "7d", "30d"];
 
-function renderLegendGlyph(typeKey) {
+function renderLegendGlyph(typeKey, lensMode = "tier") {
+  if (lensMode !== "tier") {
+    return (
+      <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+        <rect
+          x="2"
+          y="2"
+          width="8"
+          height="8"
+          rx="2.5"
+          fill="currentColor"
+          fillOpacity="0.4"
+          stroke="currentColor"
+          strokeWidth="1.35"
+        />
+      </svg>
+    );
+  }
   if (typeKey === "dominant") {
     return (
       <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
@@ -111,6 +130,10 @@ export default function StatsPanel({
   onRefreshConnections,
   isMobileViewport,
   colorTheme,
+  mapLensMode = "tier",
+  onMapLensChange,
+  lensOverlay = null,
+  isLensDisabled = false,
   activeLegendFilter,
   onLegendFilterChange,
   isCollapsed,
@@ -245,11 +268,17 @@ export default function StatsPanel({
     counts[key] = (counts[key] || 0) + 1;
     return counts;
   }, {});
-  const orderedLegendItems = LEGEND_ORDER.map((key) => ({
-    key,
-    label: HOLDER_TYPES[key]?.label || key,
-    count: legendCounts[key] || 0,
-  }));
+  const orderedLegendItems =
+    Array.isArray(lensOverlay?.buckets) && lensOverlay.buckets.length
+      ? lensOverlay.buckets
+      : LEGEND_ORDER.map((key) => ({
+          key,
+          label: HOLDER_TYPES[key]?.label || key,
+          color: holderPalette[key] || "#74b9ff",
+          count: legendCounts[key] || 0,
+        }));
+  const activeLensMeta = lensOverlay?.meta || MAP_LENS_META[mapLensMode] || MAP_LENS_META.tier;
+  const effectiveLegendLensMode = lensOverlay?.lensMode || mapLensMode || "tier";
   const normalizedTokenSearch = tokenSearchQuery.trim().toLowerCase();
   const filteredTokenSymbols = (availableTokens || []).filter((tokenSymbol) =>
     String(tokenSymbol || "")
@@ -980,18 +1009,70 @@ export default function StatsPanel({
           >
             <div className="stats-card-head">
               <div>
-                <div className="stats-card-kicker">Distribution legend</div>
+                <div className="stats-card-kicker">{activeLensMeta.kicker}</div>
                 <div className="stats-card-summary">
-                  Filter the map by concentration tier
+                  {activeLensMeta.summary}
                 </div>
               </div>
+              {effectiveLegendLensMode === "flow" && onTopMoversHorizonChange ? (
+                <div
+                  className="stats-flow-horizon"
+                  role="group"
+                  aria-label="Flow horizon"
+                >
+                  {FLOW_HORIZON_OPTIONS.map((horizon) => {
+                    const isHorizonActive = topMoversHorizon === horizon;
+                    return (
+                      <button
+                        key={horizon}
+                        type="button"
+                        className={`stats-flow-horizon-btn ${isHorizonActive ? "is-active" : ""}`}
+                        aria-pressed={isHorizonActive}
+                        onClick={() => onTopMoversHorizonChange(horizon)}
+                      >
+                        {horizon}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
+            {onMapLensChange ? (
+              <div
+                className="stats-lens-tabs"
+                role="group"
+                aria-label="Legend color lens"
+              >
+                {MAP_LENS_MODES.map((lensKey) => {
+                  const lensDef = MAP_LENS_META[lensKey];
+                  const isLensActive = mapLensMode === lensKey;
+                  return (
+                    <button
+                      key={lensKey}
+                      type="button"
+                      className={`stats-lens-tab ${isLensActive ? "is-active" : ""}`}
+                      aria-pressed={isLensActive}
+                      disabled={isLensDisabled}
+                      onClick={() => onMapLensChange(lensKey)}
+                      title={
+                        isLensDisabled
+                          ? "Lens switching is paused while viewing Trace Paths"
+                          : lensDef.label
+                      }
+                    >
+                      {lensDef.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
             <div className="stats-section-title">Legend</div>
-            {orderedLegendItems.map(({ key, label, count }) => {
+            {orderedLegendItems.map(({ key, label, count, color }) => {
               const isActive = activeLegendFilter === key;
+              const swatchColor = color || holderPalette[key] || "#74b9ff";
               const toggleTitle = isActive
                 ? "Show all wallets"
-                : `Show only ${label.toLowerCase()} wallets on the wallet map`;
+                : `Spotlight ${label.toLowerCase()} wallets on the wallet map`;
 
               return (
                 <div
@@ -1000,9 +1081,9 @@ export default function StatsPanel({
                 >
                   <span
                     className="legend-glyph"
-                    style={{ color: holderPalette[key] || "#74b9ff" }}
+                    style={{ color: swatchColor }}
                   >
-                    {renderLegendGlyph(key)}
+                    {renderLegendGlyph(key, effectiveLegendLensMode)}
                   </span>
                   <span className="legend-label">{label}</span>
                   <div className="legend-actions">
@@ -1145,7 +1226,12 @@ export default function StatsPanel({
                     <span className="holder-rank">#{i + 1}</span>
                     <span
                       className="holder-dot"
-                      style={{ background: holderPalette[h.type] || "#74b9ff" }}
+                      style={{
+                        background:
+                          lensOverlay?.nodeBucketMap?.get(h.id)?.color ||
+                          holderPalette[h.type] ||
+                          "#74b9ff",
+                      }}
                     />
                     <span className="holder-identity">
                       <span className="holder-addr">

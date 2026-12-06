@@ -455,6 +455,10 @@ function DesktopOrbitalRadarMap({
   tracePathHighlights = [],
   moverNodeIds = [],
   watchlistedNodeIds = [],
+  mapLensMode = "tier",
+  lensOverlay = null,
+  activeLensFilter = "",
+  isTraceOverlayActive = false,
   tokenSymbol = "SOUL",
   onReady,
 }) {
@@ -512,6 +516,10 @@ function DesktopOrbitalRadarMap({
     tracePathHighlights,
     moverNodeIds,
     watchlistedNodeIds,
+    mapLensMode,
+    lensOverlay,
+    activeLensFilter,
+    isTraceOverlayActive,
     currentSupply,
     tokenSymbol,
     onNodeClick,
@@ -608,6 +616,18 @@ function DesktopOrbitalRadarMap({
       outbound: 0,
       total: 0,
     };
+    const isLensBadgeActive =
+      !props?.isTraceOverlayActive &&
+      props?.mapLensMode &&
+      props.mapLensMode !== "tier";
+    const lensEntry = isLensBadgeActive
+      ? props?.lensOverlay?.nodeBucketMap?.get(node.id) || null
+      : null;
+    const lensTag = lensEntry
+      ? lensEntry.reason && props.mapLensMode === "flow"
+        ? `${lensEntry.shortLabel} · ${lensEntry.reason}`
+        : lensEntry.label
+      : "";
 
     const nextHud = {
       id: node.id,
@@ -617,6 +637,7 @@ function DesktopOrbitalRadarMap({
       flowCount: linkStats.total,
       inboundCount: linkStats.inbound,
       outboundCount: linkStats.outbound,
+      lensTag,
       x: Math.round(clampedX),
       y: Math.round(clampedY),
     };
@@ -627,7 +648,8 @@ function DesktopOrbitalRadarMap({
       Math.abs(prev.x - nextHud.x) <= 1 &&
       Math.abs(prev.y - nextHud.y) <= 1 &&
       prev.shareText === nextHud.shareText &&
-      prev.flowCount === nextHud.flowCount
+      prev.flowCount === nextHud.flowCount &&
+      prev.lensTag === nextHud.lensTag
         ? prev
         : nextHud,
     );
@@ -1184,6 +1206,74 @@ function DesktopOrbitalRadarMap({
       const directedLinkKeySet = new Set(
         simLinks.map((item) => `${item.source.id}->${item.target.id}`),
       );
+      const effectiveLensMode = hasTrace
+        ? "tier"
+        : String(props.mapLensMode || "tier");
+      const lensOverlay = !hasTrace ? props.lensOverlay : null;
+      const activeLensFilter = !hasTrace
+        ? String(props.activeLensFilter || "").trim()
+        : "";
+      const hasLensSpotlight = Boolean(
+        activeLensFilter && lensOverlay?.bucketByKey?.has(activeLensFilter),
+      );
+      const activeClusterKey =
+        effectiveLensMode === "clusters"
+          ? hasLensSpotlight && activeLensFilter.startsWith("cluster_")
+            ? activeLensFilter
+            : activeNodeId
+              ? lensOverlay?.clusterByNodeId?.get(activeNodeId) || ""
+              : ""
+          : "";
+
+      // 0. Subtle cluster constellation halos behind links/nodes in Transfer Clusters mode
+      if (activeClusterKey) {
+        const clusterMembers = simNodes.filter(
+          (node) =>
+            lensOverlay?.clusterByNodeId?.get(String(node.id || "").trim()) ===
+            activeClusterKey,
+        );
+        if (clusterMembers.length >= 2) {
+          const clusterColor =
+            lensOverlay?.bucketByKey?.get(activeClusterKey)?.color ||
+            lensOverlay?.nodeBucketMap?.get(activeNodeId)?.color ||
+            linkActive;
+          let sumX = 0;
+          let sumY = 0;
+          clusterMembers.forEach((member) => {
+            sumX += member.x;
+            sumY += member.y;
+          });
+          const centroidX = sumX / clusterMembers.length;
+          const centroidY = sumY / clusterMembers.length;
+
+          context.save?.();
+          context.strokeStyle = clusterColor;
+          context.lineWidth = 1;
+          context.globalAlpha = 0.16;
+          context.setLineDash?.([4, 4]);
+          clusterMembers.forEach((member) => {
+            context.beginPath();
+            context.moveTo(centroidX, centroidY);
+            context.lineTo(member.x, member.y);
+            context.stroke();
+          });
+          context.setLineDash?.([]);
+
+          clusterMembers.forEach((member) => {
+            const haloRadius = (member.orbitalHitRadius || 10) + 11;
+            context.beginPath();
+            context.arc(member.x, member.y, haloRadius, 0, Math.PI * 2);
+            context.fillStyle = clusterColor;
+            context.globalAlpha = 0.09;
+            context.fill();
+            context.strokeStyle = clusterColor;
+            context.lineWidth = 1.15;
+            context.globalAlpha = 0.42;
+            context.stroke();
+          });
+          context.restore?.();
+        }
+      }
 
       // 1. Curved luminous Bezier transfer arcs + arrowheads + directional pulses
       simLinks.forEach((link, index) => {
@@ -1199,9 +1289,35 @@ function DesktopOrbitalRadarMap({
         const hasOpposingLink = directedLinkKeySet.has(`${targetId}->${sourceId}`);
         const traceColor = traceLinkColorMap.get(linkKey);
         const isTraced = traceLinkSet.has(linkKey) || Boolean(traceColor);
+        const sourceBucket = lensOverlay?.nodeBucketMap?.get(sourceId)?.bucketKey;
+        const targetBucket = lensOverlay?.nodeBucketMap?.get(targetId)?.bucketKey;
+        const sourceMatchesSpotlight =
+          !hasLensSpotlight || sourceBucket === activeLensFilter;
+        const targetMatchesSpotlight =
+          !hasLensSpotlight || targetBucket === activeLensFilter;
+        const sourceCluster =
+          effectiveLensMode === "clusters"
+            ? lensOverlay?.clusterByNodeId?.get(sourceId) || ""
+            : "";
+        const targetCluster =
+          effectiveLensMode === "clusters"
+            ? lensOverlay?.clusterByNodeId?.get(targetId) || ""
+            : "";
+        const isIntraCluster = Boolean(
+          sourceCluster && sourceCluster === targetCluster,
+        );
+        const isActiveClusterLink = Boolean(
+          activeClusterKey && isIntraCluster && sourceCluster === activeClusterKey,
+        );
 
         // When idle (no hover, selection, or active trace), keep radar clean with only top-volume arcs softly drawn
-        if (isIdleRadar && !idleTopLinks.has(link)) {
+        if (
+          isIdleRadar &&
+          !idleTopLinks.has(link) &&
+          !isActiveClusterLink &&
+          !(isIntraCluster && index < 180) &&
+          !(hasLensSpotlight && sourceMatchesSpotlight && targetMatchesSpotlight)
+        ) {
           return;
         }
 
@@ -1216,23 +1332,45 @@ function DesktopOrbitalRadarMap({
         );
         if (reveal <= 0) return;
 
+        const intraClusterColor = isIntraCluster
+          ? lensOverlay?.nodeBucketMap?.get(sourceId)?.color || linkBase
+          : null;
         const strokeColor = traceColor
           ? traceColor
           : isTraced
             ? linkActive
-            : connected
-              ? linkActive
-              : linkBase;
-        const lineWidth = isTraced
+            : isActiveClusterLink && intraClusterColor
+              ? intraClusterColor
+              : connected
+                ? linkActive
+                : isIntraCluster && intraClusterColor
+                  ? intraClusterColor
+                  : linkBase;
+        let lineWidth = isTraced
           ? Math.max(linkWidthActive ?? 2.2, 2.5)
           : connected
             ? (linkWidthActive ?? 2.2)
-            : (linkWidthBase ?? 1.05);
+            : isActiveClusterLink
+              ? Math.max(linkWidthBase ?? 1.05, 1.7)
+              : (linkWidthBase ?? 1.05);
         let alpha = isIdleRadar
-          ? reveal * 0.45
+          ? reveal * (isIntraCluster ? 0.54 : 0.45)
           : reveal * (hasTrace && !isTraced ? 0.08 : 1);
-        if (isHoverMode && !connected) {
+        if (isHoverMode && !connected && !isActiveClusterLink) {
           alpha *= 0.2;
+        }
+        if (isActiveClusterLink) {
+          alpha = Math.max(alpha, reveal * 0.68);
+        }
+        if (hasLensSpotlight && !hasTrace) {
+          if (sourceMatchesSpotlight && targetMatchesSpotlight) {
+            alpha = Math.max(alpha, reveal * 0.72);
+            lineWidth = Math.max(lineWidth, 1.5);
+          } else if (sourceMatchesSpotlight || targetMatchesSpotlight) {
+            alpha = Math.min(alpha, reveal * 0.24);
+          } else {
+            alpha = Math.min(alpha, reveal * 0.06);
+          }
         }
 
         const isActiveArc = Boolean((connected && activeNodeId) || isTraced);
@@ -1297,7 +1435,15 @@ function DesktopOrbitalRadarMap({
           nodeOpacity = 0.42;
         }
 
-        const fillColor = holderPalette[node.type] || "#38d9e8";
+        const nodeLensEntry = lensOverlay?.nodeBucketMap?.get(nodeId) || null;
+        const matchesLensSpotlight =
+          !hasLensSpotlight || nodeLensEntry?.bucketKey === activeLensFilter;
+        if (hasLensSpotlight && !hasTrace && !matchesLensSpotlight) {
+          nodeOpacity = Math.min(nodeOpacity, 0.18);
+        }
+
+        const fillColor =
+          nodeLensEntry?.color || holderPalette[node.type] || "#38d9e8";
         const displayRadius = prefersReducedMotion
           ? radius
           : radius * 0.76 + (radius - radius * 0.76) * nodeReveal;
@@ -1422,16 +1568,20 @@ function DesktopOrbitalRadarMap({
         }
 
         // Collect external telemetry labels for collision avoidance pass
-        const showTelemetry =
-          active ||
-          node.isSearchRoot ||
-          isTraced ||
-          (labelDensityMode === "minimal"
+        const baseTelemetry =
+          labelDensityMode === "minimal"
             ? node.orbitalRing === 0 && (node.type === "dominant" || node.type === "major")
             : labelDensityMode === "detailed"
               ? node.orbitalRing <= 1
               : node.orbitalRing === 0 ||
-                (node.orbitalRing === 1 && node.type === "large"));
+                (node.orbitalRing === 1 && node.type === "large");
+        const showTelemetry =
+          active ||
+          node.isSearchRoot ||
+          isTraced ||
+          (hasLensSpotlight
+            ? matchesLensSpotlight && (node.orbitalRing <= 1 || baseTelemetry)
+            : baseTelemetry);
 
         if (showTelemetry && labelReveal > 0) {
           const identity =
@@ -1646,6 +1796,10 @@ function DesktopOrbitalRadarMap({
     tracePathHighlights,
     moverNodeIds,
     watchlistedNodeIds,
+    mapLensMode,
+    lensOverlay,
+    activeLensFilter,
+    isTraceOverlayActive,
     colorTheme,
     currentSupply,
     tokenSymbol,
@@ -1970,6 +2124,9 @@ function DesktopOrbitalRadarMap({
                 : ""}
             </span>
           </div>
+          {hoverHud.lensTag ? (
+            <div className="orbital-hover-hud-lens">{hoverHud.lensTag}</div>
+          ) : null}
         </div>
       ) : null}
       <div

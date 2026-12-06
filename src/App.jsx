@@ -57,6 +57,12 @@ import {
   fetchTokenNetworkAnalytics,
   fetchTransactionsPageForAddress as fetchTransactionsPageForAddressFromApi,
 } from "./api/mapsApi";
+import {
+  buildLensOverlay,
+  MAP_LENS_META,
+  MAP_LENS_MODES,
+  normalizeMapLensMode,
+} from "./graph/lensOverlays";
 import { HOLDER_TYPES, MOCK_TOKEN_SYMBOLS, TOKEN_INFO } from "./data/mockData";
 import {
   ALLOWED_COLOR_THEMES,
@@ -170,9 +176,21 @@ export default function App() {
   const [isTransfersModalOpen, setIsTransfersModalOpen] = useState(false);
   const [copiedAddress, setCopiedAddress] = useState(null);
   const [copiedTxHash, setCopiedTxHash] = useState(null);
+  const [mapLensMode, setMapLensMode] = useState(() =>
+    normalizeMapLensMode(initialUrlParams.lens),
+  );
   const [activeHolderTypeFilter, setActiveHolderTypeFilter] = useState(() =>
     String(initialUrlParams.legend || "").trim(),
   );
+  const handleMapLensChange = useCallback((nextLens) => {
+    const normalized = normalizeMapLensMode(nextLens);
+    setMapLensMode((current) => {
+      if (current !== normalized) {
+        setActiveHolderTypeFilter("");
+      }
+      return normalized;
+    });
+  }, []);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const {
     activeTransactionFilter,
@@ -928,6 +946,7 @@ export default function App() {
     () => ({
       isConnectionsView,
       searchQuery,
+      mapLensMode,
       activeLegendFilter: activeHolderTypeFilter,
       densityMode,
       transactionDirFilter,
@@ -946,6 +965,7 @@ export default function App() {
       activeHolderTypeFilter,
       densityMode,
       isConnectionsView,
+      mapLensMode,
       selectedTraceDbPathKey,
       searchQuery,
       traceFromNodeId,
@@ -1477,29 +1497,13 @@ export default function App() {
   const legendScopeNodes = shouldUseSummaryNodesForLegendScope
     ? displaySummaryNodes
     : displayNodes;
-  const maxModeScopeGraph = useMemo(() => {
-    if (!activeHolderTypeFilter) {
-      return {
-        nodes: legendScopeNodes,
-        links: mapLinks,
-      };
-    }
-
-    const scopedNodes = legendScopeNodes.filter(
-      (node) => String(node?.type || "minor") === activeHolderTypeFilter,
-    );
-    const scopedNodeIds = new Set(scopedNodes.map((node) => node.id));
-    const scopedLinks = mapLinks.filter(
-      (link) =>
-        scopedNodeIds.has(getLinkEndpointId(link?.source)) &&
-        scopedNodeIds.has(getLinkEndpointId(link?.target)),
-    );
-
-    return {
-      nodes: scopedNodes,
-      links: scopedLinks,
-    };
-  }, [activeHolderTypeFilter, legendScopeNodes, mapLinks]);
+  const maxModeScopeGraph = useMemo(
+    () => ({
+      nodes: legendScopeNodes,
+      links: mapLinks,
+    }),
+    [legendScopeNodes, mapLinks],
+  );
 
   const isTokenGraphMaxModeActive =
     isGraphMaxModeEnabled &&
@@ -1563,50 +1567,8 @@ export default function App() {
     ],
   );
 
-  const legendScopedDisplayGraph = useMemo(() => {
-    if (!activeHolderTypeFilter) {
-      return limitedDisplayGraph;
-    }
-
-    const scopedNodes = legendScopeNodes.filter(
-      (node) => String(node?.type || "minor") === activeHolderTypeFilter,
-    );
-
-    if (!scopedNodes.length) {
-      return {
-        nodes: [],
-        links: [],
-      };
-    }
-
-    const scopedNodeIds = new Set(scopedNodes.map((node) => node.id));
-    const scopedLinks = mapLinks.filter(
-      (link) =>
-        scopedNodeIds.has(getLinkEndpointId(link?.source)) &&
-        scopedNodeIds.has(getLinkEndpointId(link?.target)),
-    );
-    const scopedRootAddress = scopedNodeIds.has(activeGraphRootAddress)
-      ? activeGraphRootAddress
-      : "";
-
-    // For legend-scoped graphs, include all edges to maximize connectivity
-    // since the node set is already reduced by type filter
-    return limitGraphForDisplay(
-      scopedNodes,
-      scopedLinks,
-      effectiveGraphNodeLimit,
-      scopedLinks.length || effectiveGraphEdgeLimit,
-      scopedRootAddress,
-    );
-  }, [
-    activeGraphRootAddress,
-    activeHolderTypeFilter,
-    legendScopeNodes,
-    effectiveGraphEdgeLimit,
-    effectiveGraphNodeLimit,
-    limitedDisplayGraph,
-    mapLinks,
-  ]);
+  // Spotlight filtering dims non-matching nodes in place so graph positions and links stay stable
+  const legendScopedDisplayGraph = limitedDisplayGraph;
 
   const filteredNodes = useMemo(() => {
     const typeFilteredNodes = legendScopedDisplayGraph.nodes;
@@ -1783,16 +1745,6 @@ export default function App() {
     if (resolvedSelectedNode.id === activeGraphRootAddress) return false;
     return true;
   }, [activeGraphRootAddress, resolvedSelectedNode]);
-
-  useEffect(() => {
-    if (!activeHolderTypeFilter) return;
-    const hasMatchingType = legendScopeNodes.some(
-      (node) => String(node?.type || "minor") === activeHolderTypeFilter,
-    );
-    if (!hasMatchingType) {
-      setActiveHolderTypeFilter("");
-    }
-  }, [activeHolderTypeFilter, legendScopeNodes]);
 
   function handleGraphSettingsApply(nextSettings) {
     const useMaxMode = nextSettings?.useMaxMode === true;
@@ -2789,6 +2741,37 @@ export default function App() {
     traceRenderableDbPathsGraph?.links || filteredLinks;
   const hasTraceDbPathsGraph = Boolean(traceRenderableDbPathsGraph);
 
+  const lensOverlay = useMemo(
+    () =>
+      buildLensOverlay({
+        lensMode: hasTraceDbPathsGraph ? "tier" : mapLensMode,
+        nodes: renderedGraphNodes,
+        links: renderedGraphLinks,
+        topMovers: currentTokenTopMovers,
+        topMoversHorizon,
+        colorTheme,
+      }),
+    [
+      colorTheme,
+      currentTokenTopMovers,
+      hasTraceDbPathsGraph,
+      mapLensMode,
+      renderedGraphLinks,
+      renderedGraphNodes,
+      topMoversHorizon,
+    ],
+  );
+
+  useEffect(() => {
+    if (!activeHolderTypeFilter || isMapLoading || !renderedGraphNodes.length) {
+      return;
+    }
+    const bucket = lensOverlay?.bucketByKey?.get(activeHolderTypeFilter);
+    if (!bucket || bucket.count === 0) {
+      setActiveHolderTypeFilter("");
+    }
+  }, [activeHolderTypeFilter, isMapLoading, lensOverlay, renderedGraphNodes.length]);
+
   const selectedNodeFlowCount = useMemo(() => {
     const targetId = String(resolvedSelectedNode?.id || "").trim();
     if (!targetId || !Array.isArray(renderedGraphLinks)) return 0;
@@ -3157,6 +3140,7 @@ export default function App() {
       searchQuery,
       rootAddress: searchedRootAddress,
       isConnectionsView,
+      lensMode: mapLensMode,
       legendFilter: activeHolderTypeFilter,
       densityMode,
       physicsMode,
@@ -3171,6 +3155,7 @@ export default function App() {
     densityMode,
     isConnectionsView,
     labelDensityMode,
+    mapLensMode,
     physicsMode,
     savedViewName,
     searchQuery,
@@ -3185,6 +3170,7 @@ export default function App() {
       setSearchQuery(String(view.searchQuery || ""));
       setSearchedRootAddress(String(view.rootAddress || ""));
       setIsConnectionsView(Boolean(view.isConnectionsView));
+      setMapLensMode(normalizeMapLensMode(view.lensMode));
       setActiveHolderTypeFilter(String(view.legendFilter || ""));
       setDensityMode(
         String(view.densityMode || "comfortable") === "compact"
@@ -3429,8 +3415,10 @@ export default function App() {
       ? `Focused on ${shortenAddress(searchedRootAddress)}`
       : "Token overview";
   const activeLegendLabel = activeHolderTypeFilter
-    ? HOLDER_TYPES[activeHolderTypeFilter]?.label || activeHolderTypeFilter
-    : "All wallet tiers";
+    ? lensOverlay?.bucketByKey?.get(activeHolderTypeFilter)?.label ||
+      HOLDER_TYPES[activeHolderTypeFilter]?.label ||
+      activeHolderTypeFilter
+    : "All wallets";
   const shellStatusLabel = isMapLoading
     ? `Loading ${selectedTokenSymbol} graph`
     : mapDataStatus || "Ready";
@@ -3701,12 +3689,45 @@ export default function App() {
             tracePathHighlights={activeTracePathHighlights}
             moverNodeIds={moverNodeIds}
             watchlistedNodeIds={watchlistedNodeIds}
+            mapLensMode={hasTraceDbPathsGraph ? "tier" : mapLensMode}
+            lensOverlay={lensOverlay}
+            activeLensFilter={hasTraceDbPathsGraph ? "" : activeHolderTypeFilter}
+            isTraceOverlayActive={hasTraceDbPathsGraph}
             isMobileViewport={isMobileViewport}
             tokenSymbol={selectedTokenSymbol}
             onReady={(actions) => {
               bubbleMapActionsRef.current = actions;
             }}
           />
+          {!isMapLoading && !isFocusMode ? (
+            <div
+              className={`map-lens-bar ${isInsightBarDismissed ? "is-insight-hidden" : ""} ${hasTraceDbPathsGraph ? "is-disabled" : ""}`}
+              role="group"
+              aria-label="Map color lens"
+            >
+              {MAP_LENS_MODES.map((lensKey) => {
+                const lensDef = MAP_LENS_META[lensKey];
+                const isActive = mapLensMode === lensKey;
+                return (
+                  <button
+                    key={lensKey}
+                    type="button"
+                    className={`map-lens-pill ${isActive ? "is-active" : ""}`}
+                    aria-pressed={isActive}
+                    disabled={hasTraceDbPathsGraph}
+                    onClick={() => handleMapLensChange(lensKey)}
+                    title={
+                      hasTraceDbPathsGraph
+                        ? "Lens switching is paused while viewing Trace Paths"
+                        : `${lensDef.label}: ${lensDef.summary}`
+                    }
+                  >
+                    {lensDef.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
           {!isInsightBarDismissed && !isMapLoading && !isFocusMode ? (
             <LiveInsightBar
               tokenSymbol={selectedTokenSymbol}
@@ -3744,7 +3765,7 @@ export default function App() {
                 className="map-global-filter-chip"
                 onClick={() => setActiveHolderTypeFilter("")}
               >
-                Tier: {activeHolderTypeFilter} ×
+                {lensOverlay?.meta?.shortLabel || "Tier"}: {activeLegendLabel} ×
               </button>
             ) : null}
             {isConnectionsView ? (
@@ -4127,6 +4148,10 @@ export default function App() {
           connectionMinPresets={connectionMinPresets}
           isMobileViewport={isMobileViewport}
           colorTheme={colorTheme}
+          mapLensMode={mapLensMode}
+          onMapLensChange={handleMapLensChange}
+          lensOverlay={lensOverlay}
+          isLensDisabled={hasTraceDbPathsGraph}
           activeLegendFilter={activeHolderTypeFilter}
           onLegendFilterChange={(typeKey) =>
             setActiveHolderTypeFilter((current) =>

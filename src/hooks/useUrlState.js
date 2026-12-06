@@ -13,6 +13,7 @@ export function readUrlParams() {
       rootAddress: params.get("address") || null,
       view: params.get("view") || "token",
       query: params.get("q") || "",
+      lens: params.get("lens") || "",
       legend: params.get("legend") || "",
       density: params.get("density") || "",
       txDir: params.get("txdir") || "",
@@ -28,6 +29,7 @@ export function readUrlParams() {
       rootAddress: null,
       view: "token",
       query: "",
+      lens: "",
       legend: "",
       density: "",
       txDir: "",
@@ -75,6 +77,15 @@ export default function useUrlState(
         params.set("q", normalizedQuery);
       } else {
         params.delete("q");
+      }
+
+      const normalizedLens = String(options?.mapLensMode || "")
+        .trim()
+        .toLowerCase();
+      if (normalizedLens && normalizedLens !== "tier") {
+        params.set("lens", normalizedLens);
+      } else {
+        params.delete("lens");
       }
 
       const normalizedLegend = String(options?.activeLegendFilter || "").trim();
