@@ -199,13 +199,87 @@ describe("BubbleMap canvas renderer", () => {
       />,
     );
 
-    const treemapCanvas = screen.getByRole("application", {
+    const treemapCanvas = await screen.findByRole("application", {
       name: /interactive wallet treemap/i,
     });
     expect(treemapCanvas).toBeInTheDocument();
     await waitFor(() => {
       expect(canvasContext.roundRect).toHaveBeenCalled();
     });
+    unmount();
+  });
+
+  it("avoids idle RAF burn with moverNodeIds and pauses active pulse loop when isCanvasPaused is true", async () => {
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame");
+    const getPulseRafCalls = () =>
+      rafSpy.mock.calls.filter(([fn]) => fn?.name === "tickPulse");
+    const nodes = [
+      { id: "wallet-a", label: "Wallet A", value: 80, type: "dominant" },
+      { id: "wallet-b", label: "Wallet B", value: 20, type: "minor" },
+    ];
+    const links = [{ source: "wallet-a", target: "wallet-b" }];
+
+    const { rerender, unmount } = render(
+      <BubbleMap
+        nodes={nodes}
+        links={links}
+        onNodeClick={vi.fn()}
+        onNodeHover={vi.fn()}
+        selectedNodeId={null}
+        currentSupply={100}
+        colorTheme="dark"
+        moverNodeIds={["wallet-a"]}
+        isCanvasPaused={false}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(canvasContext.arc).toHaveBeenCalled();
+    });
+
+    // Zero idle pulse RAF loop even when moverNodeIds is populated
+    await new Promise((resolve) => window.setTimeout(resolve, 40));
+    expect(getPulseRafCalls()).toHaveLength(0);
+
+    // Selecting a node activates the pulse RAF loop when unpaused
+    rerender(
+      <BubbleMap
+        nodes={nodes}
+        links={links}
+        onNodeClick={vi.fn()}
+        onNodeHover={vi.fn()}
+        selectedNodeId="wallet-a"
+        currentSupply={100}
+        colorTheme="dark"
+        moverNodeIds={["wallet-a"]}
+        isCanvasPaused={false}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(getPulseRafCalls().length).toBeGreaterThan(0);
+    });
+
+    // Setting isCanvasPaused=true stops scheduling further pulse frames
+    rerender(
+      <BubbleMap
+        nodes={nodes}
+        links={links}
+        onNodeClick={vi.fn()}
+        onNodeHover={vi.fn()}
+        selectedNodeId="wallet-a"
+        currentSupply={100}
+        colorTheme="dark"
+        moverNodeIds={["wallet-a"]}
+        isCanvasPaused={true}
+      />,
+    );
+
+    rafSpy.mockClear();
+    await new Promise((resolve) => window.setTimeout(resolve, 45));
+    expect(getPulseRafCalls()).toHaveLength(0);
+
+    rafSpy.mockRestore();
     unmount();
   });
 });

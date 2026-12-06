@@ -367,14 +367,14 @@ export default function StatsPanel({
   return (
     <aside className={`stats-panel ${isCollapsed ? "is-collapsed" : ""}`}>
       <div className="stats-panel-toolbar">
-        <div>
-          <div className="stats-panel-title">Insights</div>
-          {!isCollapsed ? (
+        {!isCollapsed ? (
+          <div>
+            <div className="stats-panel-title">Insights</div>
             <div className="stats-panel-subtitle">
               Live distribution, legend scope, and wallet context
             </div>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
         <button
           type="button"
           className="stats-panel-toggle"

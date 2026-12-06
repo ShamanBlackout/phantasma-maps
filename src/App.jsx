@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Header from "./components/Header";
 import BubbleMap from "./components/BubbleMap";
 import StatsPanel from "./components/StatsPanel";
-import TransactionsModal from "./components/TransactionsModal";
-import AnalyticsModal from "./components/AnalyticsModal";
 import SelectedNodeCard from "./components/SelectedNodeCard";
 import AppShellBar from "./components/AppShellBar";
 import SavedViewsPopout from "./components/SavedViewsPopout";
@@ -13,8 +19,6 @@ import ExportPresetsPopout from "./components/ExportPresetsPopout";
 import CommandPalette from "./components/CommandPalette";
 import WelcomeDialog from "./components/WelcomeDialog";
 import TourPanel from "./components/TourPanel";
-import TraceLegend from "./components/TraceLegend";
-import TraceToolForm from "./components/TraceToolForm";
 import MapLoadingOverlay from "./components/MapLoadingOverlay";
 import LiveInsightBar from "./components/LiveInsightBar";
 import SaturnTradeBanner from "./components/SaturnTradeBanner";
@@ -132,7 +136,6 @@ import {
   transactionExportRowsToCsv,
 } from "./lib/walletTransactions";
 import { downloadBlobFile } from "./lib/download";
-import { exportSnapshotCardPng } from "./lib/shareCard";
 import { hashToHue, hslToRgbString } from "./lib/color";
 import "./App.css";
 import "./styles/feature-polish.css";
@@ -140,7 +143,17 @@ import "./styles/ux-improvements.css";
 import "./styles/onboarding.css";
 import "./styles/theme-skins.css";
 import "./styles/mobile-revamp.css";
-import "./styles/analytics-modal.css";
+import "./styles/wallet-intel.css";
+
+const loadAnalyticsModal = () => import("./components/AnalyticsModal");
+const loadTransactionsModal = () => import("./components/TransactionsModal");
+const loadTraceToolForm = () => import("./components/TraceToolForm");
+const loadTraceLegend = () => import("./components/TraceLegend");
+
+const AnalyticsModal = lazy(loadAnalyticsModal);
+const TransactionsModal = lazy(loadTransactionsModal);
+const TraceToolForm = lazy(loadTraceToolForm);
+const TraceLegend = lazy(loadTraceLegend);
 
 export default function App() {
   const initialUrlParams = useMemo(() => readUrlParams(), []);
@@ -2826,6 +2839,7 @@ export default function App() {
       const copied = shareUrl ? await copyTextToClipboard(shareUrl) : false;
       const canvas = bubbleMapActionsRef.current?.getCanvas?.() || null;
       const targetNode = node || resolvedSelectedNode;
+      const { exportSnapshotCardPng } = await import("./lib/shareCard");
       const exportedPng = await exportSnapshotCardPng({
         canvas,
         tokenSymbol: selectedTokenSymbol,
@@ -3545,6 +3559,8 @@ export default function App() {
         analyticsButtonRef={analyticsButtonRef}
         isAnalyticsOpen={isAnalyticsOpen}
         onOpenAnalytics={() => handleOpenAnalyticsTab(analyticsActiveTab)}
+        onPrefetchAnalytics={loadAnalyticsModal}
+        onPrefetchTrace={loadTraceToolForm}
         diagnosticsButtonRef={diagnosticsButtonRef}
         exportPresetsButtonRef={exportPresetsButtonRef}
         isDiagnosticsOpen={isDiagnosticsOpen}
@@ -3693,6 +3709,7 @@ export default function App() {
             lensOverlay={lensOverlay}
             activeLensFilter={hasTraceDbPathsGraph ? "" : activeHolderTypeFilter}
             isTraceOverlayActive={hasTraceDbPathsGraph}
+            isCanvasPaused={isAnalyticsOpen || isTransfersModalOpen}
             isMobileViewport={isMobileViewport}
             tokenSymbol={selectedTokenSymbol}
             onReady={(actions) => {
@@ -3808,56 +3825,60 @@ export default function App() {
             ) : null}
           </div>
           {traceRenderableDbPaths.length ? (
-            <TraceLegend
-              handleShowAllTraceDbPaths={handleShowAllTraceDbPaths}
-              handleShowTraceDbPath={handleShowTraceDbPath}
-              handleTraceLegendPointerDown={handleTraceLegendPointerDown}
-              isTraceLegendMinimized={isTraceLegendMinimized}
-              isTracePaletteDocked={isTracePaletteDocked}
-              selectedTraceDbPathKey={selectedTraceDbPathKey}
-              setIsTraceLegendMinimized={setIsTraceLegendMinimized}
-              traceDbPaths={traceDbPaths}
-              traceLegendPanelRef={traceLegendPanelRef}
-              traceLegendPosition={traceLegendPosition}
-              traceRenderableDbPaths={traceRenderableDbPaths}
-            />
+            <Suspense fallback={null}>
+              <TraceLegend
+                handleShowAllTraceDbPaths={handleShowAllTraceDbPaths}
+                handleShowTraceDbPath={handleShowTraceDbPath}
+                handleTraceLegendPointerDown={handleTraceLegendPointerDown}
+                isTraceLegendMinimized={isTraceLegendMinimized}
+                isTracePaletteDocked={isTracePaletteDocked}
+                selectedTraceDbPathKey={selectedTraceDbPathKey}
+                setIsTraceLegendMinimized={setIsTraceLegendMinimized}
+                traceDbPaths={traceDbPaths}
+                traceLegendPanelRef={traceLegendPanelRef}
+                traceLegendPosition={traceLegendPosition}
+                traceRenderableDbPaths={traceRenderableDbPaths}
+              />
+            </Suspense>
           ) : null}
           <div className="map-trace-tool-wrap">
             {isTraceToolOpen ? (
-              <TraceToolForm
-                activeTraceStatus={activeTraceStatus}
-                buildTraceOptionLabel={buildTraceOptionLabel}
-                effectiveStatsCollapsed={effectiveStatsCollapsed}
-                handleShowAllTraceDbPaths={handleShowAllTraceDbPaths}
-                handleShowTraceDbPath={handleShowTraceDbPath}
-                handleTraceToolSubmit={handleTraceToolSubmit}
-                isMobileViewport={isMobileViewport}
-                isTraceDbPathsLoading={isTraceDbPathsLoading}
-                isTracePaletteDocked={isTracePaletteDocked}
-                isTraceSearchReady={isTraceSearchReady}
-                primaryTraceDbPathNodePath={primaryTraceDbPathNodePath}
-                selectedTraceDbPathKey={selectedTraceDbPathKey}
-                setIsTraceToolOpen={setIsTraceToolOpen}
-                setSelectedTraceDbPathKey={setSelectedTraceDbPathKey}
-                setTraceFromNodeId={setTraceFromNodeId}
-                setTraceFromQuery={setTraceFromQuery}
-                setTraceToNodeId={setTraceToNodeId}
-                setTraceToQuery={setTraceToQuery}
-                traceDbPathHighlights={traceDbPathHighlights}
-                traceDbPaths={traceDbPaths}
-                traceFromNodeId={traceFromNodeId}
-                traceFromOptions={traceFromOptions}
-                traceFromQuery={traceFromQuery}
-                traceListedDbPaths={traceListedDbPaths}
-                traceToNodeId={traceToNodeId}
-                tokenSymbol={selectedTokenSymbol}
-                txExplorerBase={PHANTASMA_TX_EXPLORER_BASE}
-                traceToolPanelRef={traceToolPanelRef}
-                traceToOptions={traceToOptions}
-                traceToQuery={traceToQuery}
-                showFeatureTip={!featureTipsSeen.trace}
-                onDismissFeatureTip={() => markFeatureTipSeen("trace")}
-              />
+              <Suspense fallback={null}>
+                <TraceToolForm
+                  activeTraceStatus={activeTraceStatus}
+                  buildTraceOptionLabel={buildTraceOptionLabel}
+                  effectiveStatsCollapsed={effectiveStatsCollapsed}
+                  handleShowAllTraceDbPaths={handleShowAllTraceDbPaths}
+                  handleShowTraceDbPath={handleShowTraceDbPath}
+                  handleTraceToolSubmit={handleTraceToolSubmit}
+                  isMobileViewport={isMobileViewport}
+                  isTraceDbPathsLoading={isTraceDbPathsLoading}
+                  isTracePaletteDocked={isTracePaletteDocked}
+                  isTraceSearchReady={isTraceSearchReady}
+                  primaryTraceDbPathNodePath={primaryTraceDbPathNodePath}
+                  selectedTraceDbPathKey={selectedTraceDbPathKey}
+                  setIsTraceToolOpen={setIsTraceToolOpen}
+                  setSelectedTraceDbPathKey={setSelectedTraceDbPathKey}
+                  setTraceFromNodeId={setTraceFromNodeId}
+                  setTraceFromQuery={setTraceFromQuery}
+                  setTraceToNodeId={setTraceToNodeId}
+                  setTraceToQuery={setTraceToQuery}
+                  traceDbPathHighlights={traceDbPathHighlights}
+                  traceDbPaths={traceDbPaths}
+                  traceFromNodeId={traceFromNodeId}
+                  traceFromOptions={traceFromOptions}
+                  traceFromQuery={traceFromQuery}
+                  traceListedDbPaths={traceListedDbPaths}
+                  traceToNodeId={traceToNodeId}
+                  tokenSymbol={selectedTokenSymbol}
+                  txExplorerBase={PHANTASMA_TX_EXPLORER_BASE}
+                  traceToolPanelRef={traceToolPanelRef}
+                  traceToOptions={traceToOptions}
+                  traceToQuery={traceToQuery}
+                  showFeatureTip={!featureTipsSeen.trace}
+                  onDismissFeatureTip={() => markFeatureTipSeen("trace")}
+                />
+              </Suspense>
             ) : null}
           </div>
           {isMapLoaderVisible ? (
@@ -3898,7 +3919,7 @@ export default function App() {
             <div
               className="map-sheet-scrim"
               onClick={() => {
-                if (isMobileViewport) {
+                if (isMobileViewport || isMobileInspectOpen) {
                   setIsMobileInspectOpen(false);
                 } else {
                   setSelectedNode(null);
@@ -3922,7 +3943,7 @@ export default function App() {
                 onCopyAddress={handleCopyAddress}
                 explorerBase={PHANTASMA_EXPLORER_BASE}
                 onClose={() => {
-                  if (isMobileViewport) {
+                  if (isMobileViewport || isMobileInspectOpen) {
                     setIsMobileInspectOpen(false);
                   } else {
                     setSelectedNode(null);
@@ -4164,6 +4185,11 @@ export default function App() {
               setIsMobileStatsOpen((open) => !open);
               return;
             }
+            if (isFocusMode) {
+              setIsFocusMode(false);
+              setIsStatsCollapsed(false);
+              return;
+            }
             setIsStatsCollapsed((collapsed) => !collapsed);
           }}
           isLoading={isMapLoading}
@@ -4201,100 +4227,128 @@ export default function App() {
           onOpenAnalyticsTab={handleOpenAnalyticsTab}
         />
       </div>
-      <TransactionsModal
-        isOpen={isTransfersModalOpen}
-        selectedNode={selectedNode}
-        closeTransfersModal={closeTransfersModal}
-        isSelectedNodeTransactionsLoading={isSelectedNodeTransactionsLoading}
-        selectedNodeApiTransactionsError={selectedNodeApiTransactionsError}
-        isTransactionsExporting={isTransactionsExporting}
-        transactionsExportStatus={transactionsExportStatus}
-        exportMenuRef={exportMenuRef}
-        isExportMenuOpen={isExportMenuOpen}
-        setIsExportMenuOpen={setIsExportMenuOpen}
-        exportTransactions={exportTransactions}
-        resetAllTransactionFilters={resetAllTransactionFilters}
-        dirFilterRef={dirFilterRef}
-        counterpartyFilterRef={counterpartyFilterRef}
-        timeFilterRef={timeFilterRef}
-        amountFilterRef={amountFilterRef}
-        usdFilterRef={usdFilterRef}
-        activeTransactionFilter={activeTransactionFilter}
-        setActiveTransactionFilter={setActiveTransactionFilter}
-        hasDirFilter={hasDirFilter}
-        hasCounterpartyFilter={hasCounterpartyFilter}
-        hasTimeFilter={hasTimeFilter}
-        hasAmountFilter={hasAmountFilter}
-        hasUsdFilter={hasUsdFilter}
-        transactionDirFilter={transactionDirFilter}
-        setTransactionDirFilter={setTransactionDirFilter}
-        transactionEventKindFilter={transactionEventKindFilter}
-        setTransactionEventKindFilter={setTransactionEventKindFilter}
-        transactionIncludeGasFees={transactionIncludeGasFees}
-        setTransactionIncludeGasFees={setTransactionIncludeGasFees}
-        transactionCounterpartyFilter={transactionCounterpartyFilter}
-        setTransactionCounterpartyFilter={setTransactionCounterpartyFilter}
-        transactionStartTime={transactionStartTime}
-        setTransactionStartTime={setTransactionStartTime}
-        transactionEndTime={transactionEndTime}
-        setTransactionEndTime={setTransactionEndTime}
-        transactionMinAmount={transactionMinAmount}
-        setTransactionMinAmount={setTransactionMinAmount}
-        transactionMaxAmount={transactionMaxAmount}
-        setTransactionMaxAmount={setTransactionMaxAmount}
-        transactionMinUsd={transactionMinUsd}
-        setTransactionMinUsd={setTransactionMinUsd}
-        transactionMaxUsd={transactionMaxUsd}
-        setTransactionMaxUsd={setTransactionMaxUsd}
-        transactionSortBy={transactionSortBy}
-        transactionSortDirection={transactionSortDirection}
-        handleTransactionSortToggle={handleTransactionSortToggle}
-        filteredTransactions={filteredTransactions}
-        pagedTransactions={pagedTransactions}
-        nodeById={nodeById}
-        setSelectedNode={setSelectedNode}
-        onFocusNode={handleSelectAndFocusNode}
-        handleCopyAddress={handleCopyAddress}
-        copiedAddress={copiedAddress}
-        explorerBase={PHANTASMA_EXPLORER_BASE}
-        fmtTokenAmount={fmtTokenAmount}
-        fmtUsdAmount={fmtUsdAmount}
-        handleCopyTransactionHash={handleCopyTransactionHash}
-        copiedTxHash={copiedTxHash}
-        txExplorerBase={PHANTASMA_TX_EXPLORER_BASE}
-        transactionPageCount={transactionPageCount}
-        setTransactionPage={setTransactionPage}
-        transactionPage={transactionPage}
-        totalTransactionCount={totalTransactionCount}
-      />
-      <AnalyticsModal
-        isOpen={isAnalyticsOpen}
-        onClose={() => setIsAnalyticsOpen(false)}
-        selectedTokenSymbol={selectedTokenSymbol}
-        tokenIconUrl={activeTokenInfo.iconUrl}
-        hasOnChainIcon={Boolean(tokenIconSet?.has(selectedTokenSymbol))}
-        tokenPrice={activeTokenInfo.price}
-        activeTab={analyticsActiveTab}
-        onTabChange={setAnalyticsActiveTab}
-        windowDays={analyticsWindowDays}
-        onWindowDaysChange={setAnalyticsWindowDays}
-        healthData={currentAnalyticsData?.health || null}
-        flowsData={currentAnalyticsData?.flows || null}
-        networkData={currentAnalyticsNetworkData}
-        includeContracts={analyticsIncludeContracts}
-        onIncludeContractsChange={setAnalyticsIncludeContracts}
-        tokenIconSet={tokenIconSet}
-        isLoading={isAnalyticsLoading}
-        errorMessage={analyticsError}
-        onRetry={() => setAnalyticsRefreshNonce((n) => n + 1)}
-        onLocateAddress={handleAnalyticsLocateAddress}
-        onOpenAddressTransactions={handleAnalyticsOpenAddressTx}
-        onSwitchToken={(sym) => {
-          const clean = String(sym || "").trim().toUpperCase();
-          if (clean) setSelectedTokenSymbol(clean);
-        }}
-        onSwitchTokenAndLocateAddress={handleSwitchTokenAndLocateAddress}
-      />
+      {isTransfersModalOpen ? (
+        <Suspense
+          fallback={
+            <div
+              className="map-modal-lazy-fallback"
+              role="status"
+              aria-live="polite"
+            >
+              Loading transactions…
+            </div>
+          }
+        >
+          <TransactionsModal
+            isOpen={isTransfersModalOpen}
+            selectedNode={selectedNode}
+            closeTransfersModal={closeTransfersModal}
+            isSelectedNodeTransactionsLoading={isSelectedNodeTransactionsLoading}
+            selectedNodeApiTransactionsError={selectedNodeApiTransactionsError}
+            isTransactionsExporting={isTransactionsExporting}
+            transactionsExportStatus={transactionsExportStatus}
+            exportMenuRef={exportMenuRef}
+            isExportMenuOpen={isExportMenuOpen}
+            setIsExportMenuOpen={setIsExportMenuOpen}
+            exportTransactions={exportTransactions}
+            resetAllTransactionFilters={resetAllTransactionFilters}
+            dirFilterRef={dirFilterRef}
+            counterpartyFilterRef={counterpartyFilterRef}
+            timeFilterRef={timeFilterRef}
+            amountFilterRef={amountFilterRef}
+            usdFilterRef={usdFilterRef}
+            activeTransactionFilter={activeTransactionFilter}
+            setActiveTransactionFilter={setActiveTransactionFilter}
+            hasDirFilter={hasDirFilter}
+            hasCounterpartyFilter={hasCounterpartyFilter}
+            hasTimeFilter={hasTimeFilter}
+            hasAmountFilter={hasAmountFilter}
+            hasUsdFilter={hasUsdFilter}
+            transactionDirFilter={transactionDirFilter}
+            setTransactionDirFilter={setTransactionDirFilter}
+            transactionEventKindFilter={transactionEventKindFilter}
+            setTransactionEventKindFilter={setTransactionEventKindFilter}
+            transactionIncludeGasFees={transactionIncludeGasFees}
+            setTransactionIncludeGasFees={setTransactionIncludeGasFees}
+            transactionCounterpartyFilter={transactionCounterpartyFilter}
+            setTransactionCounterpartyFilter={setTransactionCounterpartyFilter}
+            transactionStartTime={transactionStartTime}
+            setTransactionStartTime={setTransactionStartTime}
+            transactionEndTime={transactionEndTime}
+            setTransactionEndTime={setTransactionEndTime}
+            transactionMinAmount={transactionMinAmount}
+            setTransactionMinAmount={setTransactionMinAmount}
+            transactionMaxAmount={transactionMaxAmount}
+            setTransactionMaxAmount={setTransactionMaxAmount}
+            transactionMinUsd={transactionMinUsd}
+            setTransactionMinUsd={setTransactionMinUsd}
+            transactionMaxUsd={transactionMaxUsd}
+            setTransactionMaxUsd={setTransactionMaxUsd}
+            transactionSortBy={transactionSortBy}
+            transactionSortDirection={transactionSortDirection}
+            handleTransactionSortToggle={handleTransactionSortToggle}
+            filteredTransactions={filteredTransactions}
+            pagedTransactions={pagedTransactions}
+            nodeById={nodeById}
+            setSelectedNode={setSelectedNode}
+            onFocusNode={handleSelectAndFocusNode}
+            handleCopyAddress={handleCopyAddress}
+            copiedAddress={copiedAddress}
+            explorerBase={PHANTASMA_EXPLORER_BASE}
+            fmtTokenAmount={fmtTokenAmount}
+            fmtUsdAmount={fmtUsdAmount}
+            handleCopyTransactionHash={handleCopyTransactionHash}
+            copiedTxHash={copiedTxHash}
+            txExplorerBase={PHANTASMA_TX_EXPLORER_BASE}
+            transactionPageCount={transactionPageCount}
+            setTransactionPage={setTransactionPage}
+            transactionPage={transactionPage}
+            totalTransactionCount={totalTransactionCount}
+          />
+        </Suspense>
+      ) : null}
+      {isAnalyticsOpen ? (
+        <Suspense
+          fallback={
+            <div
+              className="map-modal-lazy-fallback"
+              role="status"
+              aria-live="polite"
+            >
+              Loading analytics…
+            </div>
+          }
+        >
+          <AnalyticsModal
+            isOpen={isAnalyticsOpen}
+            onClose={() => setIsAnalyticsOpen(false)}
+            selectedTokenSymbol={selectedTokenSymbol}
+            tokenIconUrl={activeTokenInfo.iconUrl}
+            hasOnChainIcon={Boolean(tokenIconSet?.has(selectedTokenSymbol))}
+            tokenPrice={activeTokenInfo.price}
+            activeTab={analyticsActiveTab}
+            onTabChange={setAnalyticsActiveTab}
+            windowDays={analyticsWindowDays}
+            onWindowDaysChange={setAnalyticsWindowDays}
+            healthData={currentAnalyticsData?.health || null}
+            flowsData={currentAnalyticsData?.flows || null}
+            networkData={currentAnalyticsNetworkData}
+            includeContracts={analyticsIncludeContracts}
+            onIncludeContractsChange={setAnalyticsIncludeContracts}
+            tokenIconSet={tokenIconSet}
+            isLoading={isAnalyticsLoading}
+            errorMessage={analyticsError}
+            onRetry={() => setAnalyticsRefreshNonce((n) => n + 1)}
+            onLocateAddress={handleAnalyticsLocateAddress}
+            onOpenAddressTransactions={handleAnalyticsOpenAddressTx}
+            onSwitchToken={(sym) => {
+              const clean = String(sym || "").trim().toUpperCase();
+              if (clean) setSelectedTokenSymbol(clean);
+            }}
+            onSwitchTokenAndLocateAddress={handleSwitchTokenAndLocateAddress}
+          />
+        </Suspense>
+      ) : null}
       <ToastBanner message={toastMessage} />
     </div>
   );

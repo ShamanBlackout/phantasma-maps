@@ -1,5 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import * as d3 from "d3";
+import { max, min } from "d3-array";
+import {
+  forceCollide,
+  forceLink,
+  forceManyBody,
+  forceRadial,
+  forceSimulation,
+  forceX,
+  forceY,
+} from "d3-force";
+import { select } from "d3-selection";
+import "d3-transition";
+import { zoom as d3Zoom, zoomIdentity } from "d3-zoom";
 import { getGraphThemeStyle, getHolderPalette } from "../theme/holderPalettes";
 import { resolveWalletIdentity } from "../lib/walletLabels";
 import {
@@ -15,7 +27,7 @@ import {
   tracePolygonPath,
   traceSparkPath,
 } from "../graph/orbitalLayout";
-import MobileTreemapMap from "./MobileTreemapMap";
+const LazyMobileTreemapMap = React.lazy(() => import("./MobileTreemapMap"));
 
 const PAN_HINT_THRESHOLD = 20;
 const BOUNDS_UPDATE_EVERY = 5;
@@ -459,6 +471,7 @@ function DesktopOrbitalRadarMap({
   lensOverlay = null,
   activeLensFilter = "",
   isTraceOverlayActive = false,
+  isCanvasPaused = false,
   tokenSymbol = "SOUL",
   onReady,
 }) {
@@ -482,7 +495,7 @@ function DesktopOrbitalRadarMap({
 
   const canvasRef = useRef(null);
   const boundsRef = useRef(null);
-  const transformRef = useRef(d3.zoomIdentity);
+  const transformRef = useRef(zoomIdentity);
   const viewportRef = useRef({ width: 0, height: 0, pixelRatio: 1 });
   const zoomRef = useRef(null);
   const redrawRef = useRef(() => {});
@@ -505,6 +518,20 @@ function DesktopOrbitalRadarMap({
     up: false,
     down: false,
   });
+  const [isDocumentHidden, setIsDocumentHidden] = useState(() =>
+    typeof document !== "undefined" ? document.hidden : false,
+  );
+
+  useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    const handleVisibilityChange = () => {
+      setIsDocumentHidden(document.hidden);
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
 
   latestPropsRef.current = {
     selectedNodeId,
@@ -678,11 +705,11 @@ function DesktopOrbitalRadarMap({
     const scale = Math.min(width / boundsWidth, height / boundsHeight, 1);
     const translateX = (width - scale * (bounds.minX + bounds.maxX)) / 2;
     const translateY = (height - scale * (bounds.minY + bounds.maxY)) / 2;
-    const fitTransform = d3.zoomIdentity
+    const fitTransform = zoomIdentity
       .translate(translateX, translateY)
       .scale(scale);
 
-    d3.select(canvas)
+    select(canvas)
       .transition()
       .duration(FIT_DURATION_MS)
       .call(zoom.transform, fitTransform);
@@ -694,7 +721,7 @@ function DesktopOrbitalRadarMap({
     if (!canvas || !zoom) return;
 
     lastManualViewportChangeAtRef.current = Date.now();
-    d3.select(canvas)
+    select(canvas)
       .transition()
       .duration(160)
       .call(zoom.scaleBy, factor);
@@ -722,14 +749,14 @@ function DesktopOrbitalRadarMap({
     lastManualViewportChangeAtRef.current = Date.now();
     const currentScale = transformRef.current?.k || 1;
     const targetScale = Math.max(currentScale, 1.35);
-    const nextTransform = d3.zoomIdentity
+    const nextTransform = zoomIdentity
       .translate(
         width / 2 - targetNode.x * targetScale,
         height / 2 - targetNode.y * targetScale,
       )
       .scale(targetScale);
 
-    d3.select(canvas)
+    select(canvas)
       .transition()
       .duration(FIT_DURATION_MS)
       .call(zoom.transform, nextTransform);
@@ -832,7 +859,7 @@ function DesktopOrbitalRadarMap({
 
     if (!nodes.length) {
       boundsRef.current = null;
-      transformRef.current = d3.zoomIdentity;
+      transformRef.current = zoomIdentity;
       canvas.__graphData = null;
       redrawRef.current = () => {
         const context = canvas.getContext("2d");
@@ -860,7 +887,7 @@ function DesktopOrbitalRadarMap({
       height,
       pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
     };
-    transformRef.current = d3.zoomIdentity;
+    transformRef.current = zoomIdentity;
     const context = canvas.getContext("2d");
     if (!context) {
       throw new Error("Canvas 2D rendering context is unavailable.");
@@ -903,7 +930,7 @@ function DesktopOrbitalRadarMap({
 
     if (isPathLayout) {
       const maxPathIndex =
-        d3.max(simNodes, (node) => Number(node.tracePathIndex) || 0) || 1;
+        max(simNodes, (node) => Number(node.tracePathIndex) || 0) || 1;
       const horizontalPadding = Math.max(56, width * 0.06);
       pathStep = Math.max(
         PATH_LAYOUT_MIN_STEP,
@@ -980,15 +1007,13 @@ function DesktopOrbitalRadarMap({
           : 0.1;
     const collisionIterations = physicsMode === "detailed" ? 2 : 1;
 
-    const simulation = d3
-      .forceSimulation(simNodes)
+    const simulation = forceSimulation(simNodes)
       .alpha(PREWARM_START_ALPHA)
       .alphaDecay(resolvedAlphaDecay)
       .alphaMin(PREWARM_ALPHA_MIN)
       .force(
         "link",
-        d3
-          .forceLink(simLinks)
+        forceLink(simLinks)
           .id((node) => node.id)
           .distance((link) =>
             isPathLayout
@@ -1003,8 +1028,7 @@ function DesktopOrbitalRadarMap({
       )
       .force(
         "charge",
-        d3
-          .forceManyBody()
+        forceManyBody()
           .strength((node) =>
             isPathLayout
               ? -(node.orbitalHitRadius || 10) * 0.5
@@ -1015,30 +1039,28 @@ function DesktopOrbitalRadarMap({
         "radial",
         isPathLayout
           ? null
-          : d3
-              .forceRadial(
-                (node) => node.orbitRadius ?? orbitalRadii.rOuter,
-                centerX,
-                centerY,
-              )
+          : forceRadial(
+              (node) => node.orbitRadius ?? orbitalRadii.rOuter,
+              centerX,
+              centerY,
+            )
               .strength((node) => (node.isSearchRoot ? 1 : 0.88)),
       )
       .force(
         "x",
         isPathLayout
-          ? d3.forceX((node) => node.desiredX ?? centerX).strength(0.9)
+          ? forceX((node) => node.desiredX ?? centerX).strength(0.9)
           : null,
       )
       .force(
         "y",
         isPathLayout
-          ? d3.forceY((node) => node.desiredY ?? centerY).strength(0.78)
+          ? forceY((node) => node.desiredY ?? centerY).strength(0.78)
           : null,
       )
       .force(
         "collision",
-        d3
-          .forceCollide()
+        forceCollide()
           .radius(
             (node) =>
               (node.orbitalHitRadius || 8) +
@@ -1197,11 +1219,12 @@ function DesktopOrbitalRadarMap({
           : []
         ).map((id) => String(id || "").trim()),
       );
-      const pulsePhase = prefersReducedMotion
-        ? 0.5
-        : (Math.sin(performance.now() / 420) + 1) / 2;
-
       const isIdleRadar = !activeNodeId && !hasTrace;
+      const pulsePhase =
+        prefersReducedMotion || isIdleRadar
+          ? 0.5
+          : (Math.sin(performance.now() / 420) + 1) / 2;
+
       const nowMs = performance.now();
       const directedLinkKeySet = new Set(
         simLinks.map((item) => `${item.source.id}->${item.target.id}`),
@@ -1678,19 +1701,19 @@ function DesktopOrbitalRadarMap({
     redrawRef.current = drawGraph;
 
     const computeBounds = () => {
-      const nodeMinX = d3.min(
+      const nodeMinX = min(
         simNodes,
         (node) => (node.x ?? centerX) - ((node.orbitalHitRadius || 10) + 34),
       );
-      const nodeMaxX = d3.max(
+      const nodeMaxX = max(
         simNodes,
         (node) => (node.x ?? centerX) + ((node.orbitalHitRadius || 10) + 34),
       );
-      const nodeMinY = d3.min(
+      const nodeMinY = min(
         simNodes,
         (node) => (node.y ?? centerY) - ((node.orbitalHitRadius || 10) + 28),
       );
-      const nodeMaxY = d3.max(
+      const nodeMaxY = max(
         simNodes,
         (node) => (node.y ?? centerY) + ((node.orbitalHitRadius || 10) + 38),
       );
@@ -1726,8 +1749,7 @@ function DesktopOrbitalRadarMap({
       }
     });
 
-    const zoom = d3
-      .zoom()
+    const zoomBehavior = d3Zoom()
       .scaleExtent([0.2, 8])
       .on("zoom", (event) => {
         if (event.sourceEvent) {
@@ -1738,8 +1760,8 @@ function DesktopOrbitalRadarMap({
         schedulePanHintUpdate();
         syncHoverHud();
       });
-    zoomRef.current = zoom;
-    d3.select(canvas).call(zoom).on("dblclick.zoom", null);
+    zoomRef.current = zoomBehavior;
+    select(canvas).call(zoomBehavior).on("dblclick.zoom", null);
 
     simulation.alpha(0.14).restart();
     resetHover();
@@ -1756,7 +1778,7 @@ function DesktopOrbitalRadarMap({
         window.cancelAnimationFrame(panHintFrameRef.current);
         panHintFrameRef.current = null;
       }
-      d3.select(canvas).on(".zoom", null).interrupt();
+      select(canvas).on(".zoom", null).interrupt();
     };
   }, [
     colorTheme,
@@ -1816,15 +1838,24 @@ function DesktopOrbitalRadarMap({
       Boolean(selectedNodeId || hoveredNodeId || focusedNodeId) ||
       (Array.isArray(traceLinkKeys) && traceLinkKeys.length > 0) ||
       (Array.isArray(tracePathHighlights) && tracePathHighlights.length > 0);
-    const hasMoverPulse =
-      Array.isArray(moverNodeIds) && moverNodeIds.length > 0;
-    if (prefersReducedMotion || (!hasMoverPulse && !hasActiveFlowPulse)) {
+    if (
+      prefersReducedMotion ||
+      !hasActiveFlowPulse ||
+      isCanvasPaused ||
+      isDocumentHidden
+    ) {
       return undefined;
     }
 
+    const FRAME_INTERVAL_MS = 33;
+    let lastTickMs = 0;
     let rafId = null;
-    const tickPulse = () => {
-      scheduleRedraw();
+    const tickPulse = (now) => {
+      const timestamp = Number.isFinite(now) ? now : performance.now();
+      if (timestamp - lastTickMs >= FRAME_INTERVAL_MS) {
+        lastTickMs = timestamp;
+        scheduleRedraw();
+      }
       rafId = window.requestAnimationFrame(tickPulse);
     };
     rafId = window.requestAnimationFrame(tickPulse);
@@ -1836,7 +1867,8 @@ function DesktopOrbitalRadarMap({
   }, [
     focusedNodeId,
     hoveredNodeId,
-    moverNodeIds,
+    isCanvasPaused,
+    isDocumentHidden,
     scheduleRedraw,
     selectedNodeId,
     traceLinkKeys,
@@ -2155,7 +2187,17 @@ function DesktopOrbitalRadarMap({
 
 function BubbleMap(props) {
   if (props.isMobileViewport) {
-    return <MobileTreemapMap {...props} />;
+    return (
+      <React.Suspense
+        fallback={
+          <div className="map-lazy-fallback" role="status" aria-live="polite">
+            Loading map view…
+          </div>
+        }
+      >
+        <LazyMobileTreemapMap {...props} />
+      </React.Suspense>
+    );
   }
   return <DesktopOrbitalRadarMap {...props} />;
 }

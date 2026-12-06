@@ -586,12 +586,25 @@
     cursor: pointer;
   }
 
+  .map-sheet-scrim {
+    z-index: 24;
+  }
+
   .map-selected-info {
+    z-index: 26;
     touch-action: pan-y;
     max-height: 76dvh;
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: rgba(var(--accent-rgb), 0.24) transparent;
+  }
+
+  .map-selected-close {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    flex-shrink: 0;
   }
 
   .map-selected-info::-webkit-scrollbar,
