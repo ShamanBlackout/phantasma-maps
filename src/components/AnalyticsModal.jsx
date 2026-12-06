@@ -6,6 +6,7 @@ import {
   DivergingFlowChart,
   VelocityAreaChart,
 } from "./AnalyticsCharts";
+import "../styles/analytics-modal.css";
 
 const WINDOW_OPTIONS = [
   { days: 7, label: "7d" },

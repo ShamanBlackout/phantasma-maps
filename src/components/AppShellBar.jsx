@@ -17,6 +17,8 @@ export default function AppShellBar({
   exportPresetsButtonRef,
   isAnalyticsOpen = false,
   onOpenAnalytics,
+  onPrefetchAnalytics,
+  onPrefetchTrace,
   isDiagnosticsOpen = false,
   isExportPresetsOpen = false,
   isGraphEnrichmentEnabled,
@@ -232,6 +234,8 @@ export default function AppShellBar({
               return willOpen;
             })
           }
+          onPointerEnter={() => onPrefetchTrace?.()}
+          onFocus={() => onPrefetchTrace?.()}
           aria-expanded={isTraceToolOpen}
           aria-controls="map-trace-tool"
           aria-label={
@@ -258,6 +262,8 @@ export default function AppShellBar({
           ref={analyticsButtonRef}
           className={`app-shell-action-btn ${isAnalyticsOpen ? "is-active" : ""}`}
           onClick={() => onOpenAnalytics?.()}
+          onPointerEnter={() => onPrefetchAnalytics?.()}
+          onFocus={() => onPrefetchAnalytics?.()}
           aria-label="Open token analytics"
           aria-pressed={isAnalyticsOpen}
           title="Open token health, DEX buy/sell & exchange flow analytics"

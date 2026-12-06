@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import * as d3 from "d3";
+import { select } from "d3-selection";
+import "d3-transition";
+import { zoom as d3Zoom, zoomIdentity } from "d3-zoom";
 import {
   computeTreemapLayout,
   summarizeTreemapGroups,
@@ -323,11 +325,12 @@ function MobileTreemapMap({
   mapLensMode = "tier",
   lensOverlay = null,
   activeLensFilter = "",
+  isCanvasPaused = false,
   onReady,
 }) {
   const shellRef = useRef(null);
   const canvasRef = useRef(null);
-  const transformRef = useRef(d3.zoomIdentity);
+  const transformRef = useRef(zoomIdentity);
   const zoomRef = useRef(null);
   const viewportRef = useRef({
     width: 390,
@@ -349,6 +352,20 @@ function MobileTreemapMap({
   const [isZoomed, setIsZoomed] = useState(false);
   const [activeCluster, setActiveCluster] = useState("all");
   const [viewportSize, setViewportSize] = useState({ width: 390, height: 560 });
+  const [isDocumentHidden, setIsDocumentHidden] = useState(() =>
+    typeof document !== "undefined" ? document.hidden : false,
+  );
+
+  useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    const handleVisibilityChange = () => {
+      setIsDocumentHidden(document.hidden);
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
 
   const groupCounts = useMemo(() => summarizeTreemapGroups(nodes), [nodes]);
   const visibleNodeCount =
@@ -402,10 +419,10 @@ function MobileTreemapMap({
     if (!canvas || !zoom) return;
 
     shellRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
-    d3.select(canvas)
+    select(canvas)
       .transition()
       .duration(FIT_DURATION_MS)
-      .call(zoom.transform, d3.zoomIdentity);
+      .call(zoom.transform, zoomIdentity);
   }, []);
 
   const zoomBy = useCallback((factor) => {
@@ -413,7 +430,7 @@ function MobileTreemapMap({
     const zoom = zoomRef.current;
     if (!canvas || !zoom) return;
 
-    d3.select(canvas)
+    select(canvas)
       .transition()
       .duration(160)
       .call(zoom.scaleBy, factor);
@@ -440,14 +457,14 @@ function MobileTreemapMap({
     const currentScale = transformRef.current?.k || 1;
     if (currentScale > 1.01) {
       const targetScale = Math.max(currentScale, 1.85);
-      const nextTransform = d3.zoomIdentity
+      const nextTransform = zoomIdentity
         .translate(
           width / 2 - tile.cx * targetScale,
           viewportHeight / 2 - tile.cy * targetScale,
         )
         .scale(targetScale);
 
-      d3.select(canvas)
+      select(canvas)
         .transition()
         .duration(FIT_DURATION_MS)
         .call(zoom.transform, nextTransform);
@@ -462,7 +479,7 @@ function MobileTreemapMap({
 
   const handleSelectCluster = useCallback((clusterKey) => {
     setActiveCluster(clusterKey);
-    transformRef.current = d3.zoomIdentity;
+    transformRef.current = zoomIdentity;
     setIsZoomed(false);
     shellRef.current?.scrollTo?.({ top: 0, behavior: "auto" });
   }, []);
@@ -600,8 +617,7 @@ function MobileTreemapMap({
     canvas.__simulation = null;
     focusedIndexRef.current = -1;
 
-    const zoom = d3
-      .zoom()
+    const zoomBehavior = d3Zoom()
       .scaleExtent([1, 5])
       .translateExtent([
         [0, 0],
@@ -626,8 +642,8 @@ function MobileTreemapMap({
         setIsZoomed(event.transform.k > 1.01);
         scheduleRedraw();
       });
-    zoomRef.current = zoom;
-    d3.select(canvas).call(zoom).on("dblclick.zoom", null);
+    zoomRef.current = zoomBehavior;
+    select(canvas).call(zoomBehavior).on("dblclick.zoom", null);
 
     const drawTreemap = () => {
       const context = canvas.getContext("2d");
@@ -1022,7 +1038,7 @@ function MobileTreemapMap({
 
     return () => {
       redrawRef.current = () => {};
-      d3.select(canvas).on(".zoom", null).interrupt();
+      select(canvas).on(".zoom", null).interrupt();
     };
   }, [
     activeCluster,
@@ -1065,13 +1081,19 @@ function MobileTreemapMap({
       Boolean(selectedNodeId || hoveredNodeId || focusedNodeId) ||
       (Array.isArray(traceLinkKeys) && traceLinkKeys.length > 0) ||
       (Array.isArray(tracePathHighlights) && tracePathHighlights.length > 0);
-    if (prefersReducedMotion || !hasActiveFlow) {
+    if (prefersReducedMotion || !hasActiveFlow || isCanvasPaused || isDocumentHidden) {
       return undefined;
     }
 
+    const FRAME_INTERVAL_MS = 33;
+    let lastTickMs = 0;
     let rafId = null;
-    const tickFlowPulse = () => {
-      scheduleRedraw();
+    const tickFlowPulse = (now) => {
+      const timestamp = Number.isFinite(now) ? now : performance.now();
+      if (timestamp - lastTickMs >= FRAME_INTERVAL_MS) {
+        lastTickMs = timestamp;
+        scheduleRedraw();
+      }
       rafId = window.requestAnimationFrame(tickFlowPulse);
     };
     rafId = window.requestAnimationFrame(tickFlowPulse);
@@ -1083,6 +1105,8 @@ function MobileTreemapMap({
   }, [
     focusedNodeId,
     hoveredNodeId,
+    isCanvasPaused,
+    isDocumentHidden,
     scheduleRedraw,
     selectedNodeId,
     traceLinkKeys,

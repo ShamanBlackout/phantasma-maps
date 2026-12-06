@@ -1,4 +1,4 @@
-import * as d3 from "d3";
+import { hierarchy, treemap, treemapSquarify } from "d3-hierarchy";
 import { resolveWalletIdentity } from "../lib/walletLabels";
 
 export const TREEMAP_GROUPS = [
@@ -209,8 +209,7 @@ export function computeTreemapLayout({
     return { groups: [], tiles: [] };
   }
 
-  const root = d3
-    .hierarchy({
+  const root = hierarchy({
       key: "root",
       children: nonEmptyGroups,
     })
@@ -225,9 +224,8 @@ export function computeTreemapLayout({
       return (b.value || 0) - (a.value || 0);
     });
 
-  const treemapGen = d3
-    .treemap()
-    .tile(d3.treemapSquarify.ratio(1.15))
+  const treemapGen = treemap()
+    .tile(treemapSquarify.ratio(1.15))
     .size([safeWidth, safeHeight])
     .paddingOuter(5)
     .paddingTop(18)

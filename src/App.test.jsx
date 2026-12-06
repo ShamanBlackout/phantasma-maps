@@ -1992,3 +1992,32 @@ test("trace path view pauses lens switching on both canvas and legend tabs", asy
     .getAllByRole("button")
     .forEach((btn) => expect(btn).toBeDisabled());
 });
+
+test("desktop stats panel collapse/expand works normally and exits focus mode on expand", async () => {
+  const user = userEvent.setup();
+  const { container } = render(<App />);
+
+  await waitFor(() => {
+    expect(screen.getByText(/Showing 2 tracked tokens/i)).toBeInTheDocument();
+  });
+
+  // Collapse and expand normally
+  await user.click(screen.getByRole("button", { name: /collapse stats panel/i }));
+  expect(container.querySelector(".stats-panel")).toHaveClass("is-collapsed");
+  expect(screen.queryByText(/Token intelligence/i)).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: /expand stats panel/i }));
+  expect(container.querySelector(".stats-panel")).not.toHaveClass("is-collapsed");
+  expect(screen.getByText(/Token intelligence/i)).toBeInTheDocument();
+
+  // Enable Focus Mode via Command Palette -> Stats panel collapses, and Expand exits Focus Mode
+  await user.click(screen.getByRole("button", { name: /open command palette/i }));
+  await user.click(screen.getByRole("button", { name: /enable focus mode/i }));
+  expect(container.querySelector(".app-root")).toHaveClass("is-focus-mode");
+  expect(container.querySelector(".stats-panel")).toHaveClass("is-collapsed");
+
+  await user.click(screen.getByRole("button", { name: /expand stats panel/i }));
+  expect(container.querySelector(".app-root")).not.toHaveClass("is-focus-mode");
+  expect(container.querySelector(".stats-panel")).not.toHaveClass("is-collapsed");
+  expect(screen.getByText(/Token intelligence/i)).toBeInTheDocument();
+});

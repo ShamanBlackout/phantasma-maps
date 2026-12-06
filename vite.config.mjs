@@ -21,6 +21,24 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: "build",
       sourcemap: false,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: "vendor-react",
+                test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+                priority: 20,
+              },
+              {
+                name: "vendor-d3",
+                test: /node_modules[\\/]d3-(?!hierarchy)[a-z-]+[\\/]/,
+                priority: 15,
+              },
+            ],
+          },
+        },
+      },
     },
     test: {
       environment: "jsdom",
