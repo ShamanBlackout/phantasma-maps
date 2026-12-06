@@ -1856,3 +1856,139 @@ test("mobile wallet selection shows non-blocking quick bar instead of full-scree
     screen.queryByRole("region", { name: /selected wallet quick bar/i }),
   ).not.toBeInTheDocument();
 });
+
+test("4-lens overlay switcher updates StatsPanel legend, URL ?lens=, spotlight filter, and Saved Views", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+
+  await waitFor(() => {
+    expect(screen.getByText(/Showing 2 tracked tokens/i)).toBeInTheDocument();
+  });
+
+  const lensBar = screen.getByRole("group", { name: /map color lens/i });
+  expect(within(lensBar).getByRole("button", { name: /^tier$/i })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(new URLSearchParams(window.location.search).has("lens")).toBe(false);
+
+  // Switch to Behavioral Role lens via canvas pill bar
+  await user.click(within(lensBar).getByRole("button", { name: /^roles$/i }));
+  expect(
+    within(lensBar).getByRole("button", { name: /^roles$/i }),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(new URLSearchParams(window.location.search).get("lens")).toBe("roles");
+  expect(screen.getByText(/Behavioral roles/i)).toBeInTheDocument();
+  expect(screen.getByText(/Exchanges & Treasury/i)).toBeInTheDocument();
+
+  // Switch to Flow lens and verify inline 24h | 7d | 30d horizon toggle
+  await user.click(within(lensBar).getByRole("button", { name: /^flow$/i }));
+  expect(new URLSearchParams(window.location.search).get("lens")).toBe("flow");
+  const flowHorizonGroup = screen.getByRole("group", { name: /flow horizon/i });
+  await user.click(
+    within(flowHorizonGroup).getByRole("button", { name: /^24h$/i }),
+  );
+  expect(
+    within(flowHorizonGroup).getByRole("button", { name: /^24h$/i }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  // Spotlight filter keeps all visible wallets intact in the map count
+  const initialCountLabel = screen.getByLabelText(/wallets and .* links visible/i).textContent;
+  const inflowFilterBtn = screen
+    .getAllByRole("button", {
+      name: /wallets? in (accumulating|net inflow|balanced|net outflow|dormant)/i,
+    })
+    .find((btn) => !btn.disabled);
+  expect(inflowFilterBtn).toBeTruthy();
+  await user.click(inflowFilterBtn);
+  expect(inflowFilterBtn).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: /flow:/i })).toBeInTheDocument();
+  expect(screen.getByLabelText(/wallets and .* links visible/i).textContent).toBe(
+    initialCountLabel,
+  );
+
+  // Save view while in Flow lens, switch back to Tier, then restore via Saved Views
+  await user.click(screen.getByRole("button", { name: /open saved views/i }));
+  await user.type(screen.getByPlaceholderText(/name this view/i), "Flow Check");
+  await user.click(screen.getByRole("button", { name: /^save$/i }));
+
+  await user.click(within(lensBar).getByRole("button", { name: /^tier$/i }));
+  expect(new URLSearchParams(window.location.search).has("lens")).toBe(false);
+
+  await user.click(screen.getByRole("button", { name: /open saved views/i }));
+  await user.click(screen.getByRole("button", { name: /^flow check$/i }));
+  await waitFor(() => {
+    expect(new URLSearchParams(window.location.search).get("lens")).toBe("flow");
+  });
+  expect(
+    within(lensBar).getByRole("button", { name: /^flow$/i }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("trace path view pauses lens switching on both canvas and legend tabs", async () => {
+  const fromAddress = "P2K8mNxHvT3qAaBpFsuWcY9JeGKd4kQ7Rmj6CiDyEF";
+  const toAddress = "P2Kd4TsHvN8wMqBbCpRsuY3K7Je5FXZ9kQ6Lmj4WXyz";
+  const defaultFetch = global.fetch.getMockImplementation();
+  global.fetch.mockImplementation(async (input) => {
+    if (!String(input).includes("/trace/paths")) {
+      return defaultFetch(input);
+    }
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({
+        fromAddress,
+        toAddress,
+        maxHops: 5,
+        limit: 20,
+        totalPaths: 1,
+        truncated: false,
+        items: [
+          {
+            nodePath: [fromAddress, toAddress],
+            hopCount: 1,
+            totalVolume: 25,
+            bottleneckVolume: 25,
+            hops: [
+              {
+                fromAddress,
+                toAddress,
+                totalVolume: 25,
+                transactionCount: 1,
+                transactions: [],
+              },
+            ],
+          },
+        ],
+      }),
+    };
+  });
+
+  const user = userEvent.setup();
+  render(<App />);
+
+  await waitFor(() => {
+    expect(screen.getByText(/Showing 2 tracked tokens/i)).toBeInTheDocument();
+  });
+
+  await user.click(screen.getByRole("button", { name: /trace path/i }));
+  await user.selectOptions(
+    screen.getByLabelText(/select source wallet/i),
+    fromAddress,
+  );
+  await user.selectOptions(
+    screen.getByLabelText(/select destination wallet/i),
+    toAddress,
+  );
+
+  await screen.findByRole("list", { name: /path 1 hops/i });
+  const lensBar = screen.getByRole("group", { name: /map color lens/i });
+  within(lensBar)
+    .getAllByRole("button")
+    .forEach((btn) => expect(btn).toBeDisabled());
+  const legendTabs = screen.getByRole("group", { name: /legend color lens/i });
+  within(legendTabs)
+    .getAllByRole("button")
+    .forEach((btn) => expect(btn).toBeDisabled());
+});

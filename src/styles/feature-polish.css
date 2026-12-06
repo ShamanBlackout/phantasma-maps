@@ -4819,3 +4819,268 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.orbital-hover-hud-lens {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(var(--accent-rgb), 0.95);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 4-Lens Map Overlay Switcher & Stats Legend Controls ─────────────────── */
+.map-lens-bar {
+  position: absolute;
+  top: 56px;
+  left: 14px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  background: rgba(7, 13, 28, 0.86);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 22px rgba(2, 6, 16, 0.36);
+}
+
+.map-lens-bar.is-insight-hidden {
+  top: 14px;
+}
+
+.map-lens-bar.is-disabled {
+  opacity: 0.56;
+}
+
+.map-lens-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(206, 224, 248, 0.8);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.map-lens-pill:hover:not(:disabled) {
+  background: rgba(var(--accent-rgb), 0.14);
+  color: #f3f8ff;
+}
+
+.map-lens-pill.is-active {
+  background: rgba(var(--accent-rgb), 0.24);
+  border-color: rgba(var(--accent-rgb), 0.58);
+  color: #f4f9ff;
+}
+
+.map-lens-pill:disabled {
+  cursor: not-allowed;
+}
+
+:is(.app-root.theme-kcal-red) .map-lens-bar {
+  background: rgba(18, 12, 10, 0.88);
+  border-color: rgba(255, 146, 64, 0.32);
+}
+
+:is(.app-root.theme-kcal-red) .map-lens-pill {
+  color: rgba(255, 214, 170, 0.82);
+}
+
+:is(.app-root.theme-kcal-red) .map-lens-pill:hover:not(:disabled),
+:is(.app-root.theme-kcal-red) .map-lens-pill.is-active {
+  color: #fff6e5;
+  background: rgba(255, 122, 26, 0.28);
+  border-color: rgba(255, 208, 107, 0.62);
+}
+
+:is(.app-root.theme-ghost-blue) .map-lens-bar {
+  background: rgba(14, 7, 34, 0.88);
+  border-color: rgba(0, 240, 255, 0.34);
+}
+
+:is(.app-root.theme-ghost-blue) .map-lens-pill {
+  color: rgba(196, 244, 255, 0.82);
+}
+
+:is(.app-root.theme-ghost-blue) .map-lens-pill:hover:not(:disabled),
+:is(.app-root.theme-ghost-blue) .map-lens-pill.is-active {
+  color: #ffffff;
+  background: rgba(0, 240, 255, 0.22);
+  border-color: rgba(255, 46, 147, 0.62);
+}
+
+.app-root.theme-light .map-lens-bar {
+  background: rgba(252, 249, 243, 0.94);
+  border-color: rgba(40, 75, 99, 0.26);
+  box-shadow: 0 8px 20px rgba(96, 78, 56, 0.14);
+}
+
+.app-root.theme-light .map-lens-pill {
+  color: #465a6e;
+}
+
+.app-root.theme-light .map-lens-pill:hover:not(:disabled) {
+  background: rgba(40, 75, 99, 0.1);
+  color: #1a2d3f;
+}
+
+.app-root.theme-light .map-lens-pill.is-active {
+  background: rgba(232, 76, 30, 0.14);
+  border-color: rgba(232, 76, 30, 0.48);
+  color: #b4330c;
+}
+
+.app-root.theme-light .orbital-hover-hud-lens {
+  color: #0f6e8c;
+}
+
+.stats-lens-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.stats-lens-tab {
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: 1px solid rgba(var(--accent-rgb), 0.2);
+  background: rgba(var(--accent-rgb), 0.06);
+  color: rgba(206, 224, 248, 0.82);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stats-lens-tab:hover:not(:disabled) {
+  background: rgba(var(--accent-rgb), 0.15);
+  color: #f3f8ff;
+}
+
+.stats-lens-tab.is-active {
+  background: rgba(var(--accent-rgb), 0.24);
+  border-color: rgba(var(--accent-rgb), 0.56);
+  color: #ffffff;
+}
+
+.stats-lens-tab:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+:is(.app-root.theme-kcal-red) .stats-lens-tab {
+  color: rgba(255, 214, 170, 0.84);
+  border-color: rgba(255, 146, 64, 0.24);
+  background: rgba(255, 122, 26, 0.08);
+}
+
+:is(.app-root.theme-kcal-red) .stats-lens-tab.is-active {
+  color: #fff6e5;
+  background: rgba(255, 122, 26, 0.28);
+  border-color: rgba(255, 208, 107, 0.6);
+}
+
+:is(.app-root.theme-ghost-blue) .stats-lens-tab {
+  color: rgba(196, 244, 255, 0.84);
+  border-color: rgba(0, 240, 255, 0.24);
+  background: rgba(0, 240, 255, 0.08);
+}
+
+:is(.app-root.theme-ghost-blue) .stats-lens-tab.is-active {
+  color: #ffffff;
+  background: rgba(0, 240, 255, 0.22);
+  border-color: rgba(255, 46, 147, 0.58);
+}
+
+.app-root.theme-light .stats-lens-tab {
+  color: #3f5569;
+  background: rgba(40, 75, 99, 0.06);
+  border-color: rgba(40, 75, 99, 0.2);
+}
+
+.app-root.theme-light .stats-lens-tab:hover:not(:disabled) {
+  background: rgba(40, 75, 99, 0.14);
+  color: #162839;
+}
+
+.app-root.theme-light .stats-lens-tab.is-active {
+  background: rgba(232, 76, 30, 0.14);
+  border-color: rgba(232, 76, 30, 0.48);
+  color: #b4330c;
+}
+
+.stats-flow-horizon {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1px solid rgba(var(--accent-rgb), 0.24);
+  background: rgba(var(--accent-rgb), 0.08);
+  flex-shrink: 0;
+}
+
+.stats-flow-horizon-btn {
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(196, 220, 248, 0.8);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.stats-flow-horizon-btn.is-active {
+  background: rgba(var(--accent-rgb), 0.24);
+  border-color: rgba(var(--accent-rgb), 0.52);
+  color: #ffffff;
+}
+
+:is(.app-root.theme-kcal-red) .stats-flow-horizon-btn {
+  color: rgba(255, 214, 170, 0.84);
+}
+
+:is(.app-root.theme-kcal-red) .stats-flow-horizon-btn.is-active {
+  color: #fff6e5;
+  background: rgba(255, 122, 26, 0.28);
+  border-color: rgba(255, 208, 107, 0.56);
+}
+
+:is(.app-root.theme-ghost-blue) .stats-flow-horizon-btn {
+  color: rgba(196, 244, 255, 0.84);
+}
+
+:is(.app-root.theme-ghost-blue) .stats-flow-horizon-btn.is-active {
+  color: #ffffff;
+  background: rgba(0, 240, 255, 0.22);
+  border-color: rgba(255, 46, 147, 0.56);
+}
+
+.app-root.theme-light .stats-flow-horizon {
+  background: rgba(40, 75, 99, 0.07);
+  border-color: rgba(40, 75, 99, 0.22);
+}
+
+.app-root.theme-light .stats-flow-horizon-btn {
+  color: #465a6e;
+}
+
+.app-root.theme-light .stats-flow-horizon-btn.is-active {
+  background: rgba(232, 76, 30, 0.14);
+  border-color: rgba(232, 76, 30, 0.45);
+  color: #b4330c;
+}
