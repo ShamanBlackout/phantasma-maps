@@ -40,8 +40,11 @@ npm run build
 
 JSDOM tests cannot detect `backdrop-filter` / `overflow` popover clipping or touch-scroll locks. When changing menus, popouts, modals, or mobile layout:
 
-1. Start the dev server directly (`npx vite --port 3001 --host 127.0.0.1`) in the background (avoid `npm run start:dev -- ...` in PowerShell).
-2. Invoke the `browser` subagent to open `http://127.0.0.1:3001/` and verify:
-   - **Desktop (~1280×800):** Click `More ▾` (unclipped dropdown opening `Exports`/`Diagnostics`), confirm Orbital Radar nodes render cleanly, open `AnalyticsModal` (via `.app-shell-bar` and `StatsPanel` pills), toggle the header Settings (`⚙`) popover *while the modal is open* to confirm zero z-index occlusion, and spot-check contrast across all 4 skins (`Observatory`, `Nixie Lab`, `Synthwave HUD`, `Studio Industrial`).
-   - **Mobile (390×844):** Confirm `.mobile-treemap-shell` scrolls vertically at `1x`, tapping a tile shows `.mobile-selected-dock` with **no** blocking `.map-sheet-scrim`, `Details` opens `<SelectedNodeCard />`, and `AnalyticsModal` has zero horizontal page overflow (`scrollWidth <= innerWidth`).
-3. Capture screenshots for evidence and stop the temporary Vite daemon cleanly (`manage_task kill`) when done. Never kill the user's externally running API process on port `3000`.
+1. If no dev server is already running on port `3001`, start one directly (`npx vite --port 3001 --host 127.0.0.1`) in the background (avoid `npm run start:dev -- ...` in PowerShell). Prefer `http://localhost:3001/` when testing against a locally running API on port `3000` (if Vite had to fall back to `127.0.0.1:3002`, remember `127.0.0.1:3002` may be CORS-rejected by `localhost:3000`).
+2. Invoke the `browser` subagent to verify:
+   - **Desktop (~1280×800):**
+     - **Before** opening `AnalyticsModal`, open `<SelectedNodeCard />` and verify `.wallet-intel-*` and `.stats-analytics-pill` styles are eagerly loaded (no unstyled browser buttons/plain text).
+     - Test `StatsPanel` collapse/expand (`Collapse stats panel` → `Expand stats panel`), including exiting Focus Mode when clicking Expand.
+     - Switch all 4 lenses (`Tier | Roles | Flow | Clusters`), verify zero label truncation in `.stats-lens-tabs` across dark and `Studio Industrial` (`light`) skins, click `More ▾`, open `AnalyticsModal`, and toggle Header Settings (`⚙`) *while the modal is open* for zero z-index occlusion.
+   - **Mobile (390×844):** Confirm `.mobile-treemap-shell` scrolls vertically at `1x`, tapping a tile shows `.mobile-selected-dock` with **no** blocking `.map-sheet-scrim`, tapping `Details` opens `<SelectedNodeCard />`, clicking `button[aria-label="Close selected node card"]` (`×`) dismisses the sheet cleanly without `Escape`, and `AnalyticsModal` has zero horizontal page overflow (`scrollWidth <= innerWidth`).
+3. Capture screenshots for evidence and stop any temporary Vite daemon cleanly (`manage_task kill`) when done. Never kill the user's externally running API or dev server processes.

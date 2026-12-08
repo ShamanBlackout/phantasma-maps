@@ -3344,6 +3344,39 @@ body,
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: 10px;
+}
+
+.header-settings-popout-title {
+  min-width: 0;
+  flex: 1;
+}
+
+.header-settings-close {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #dcecff;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease;
+}
+
+.header-settings-close:hover {
+  border-color: rgba(var(--accent-rgb), 0.44);
+  background: rgba(var(--accent-rgb), 0.2);
+  color: #f6fbff;
 }
 
 .header-settings-popout-head strong {
@@ -3776,6 +3809,18 @@ body,
 .app-root.theme-light .header-settings-field span,
 .app-root.theme-light .header-settings-actions button {
   color: #5a4330;
+}
+
+.app-root.theme-light .header-settings-close {
+  background: rgba(24, 28, 34, 0.06);
+  border-color: rgba(24, 28, 34, 0.18);
+  color: #181c22;
+}
+
+.app-root.theme-light .header-settings-close:hover {
+  background: rgba(24, 28, 34, 0.12);
+  border-color: rgba(var(--accent-rgb), 0.45);
+  color: #111418;
 }
 
 .app-root.theme-light .header-settings-help-button {
@@ -4836,6 +4881,12 @@ body,
     padding: 12px;
   }
 
+  .header-settings-close {
+    width: 36px;
+    height: 36px;
+    font-size: 20px;
+  }
+
   .header-settings-display-grid {
     grid-template-columns: 1fr;
   }
@@ -4978,10 +5029,13 @@ body,
   .transfers-modal-backdrop {
     align-items: flex-start;
     padding: 10px 10px 14px;
+    overflow-x: hidden;
   }
 
   .transfers-modal {
     width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
     max-height: calc(100dvh - var(--transfers-modal-top-offset, 112px) - 24px);
   }
 
@@ -5020,26 +5074,29 @@ body,
   }
 
   .transfers-table-wrap {
-    overflow-x: visible;
+    overflow: hidden;
+    max-width: 100%;
   }
 
   .transfers-table-wrap > .transfers-table-scroll {
-    overflow-x: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior-x: contain;
-    touch-action: pan-x pan-y;
+    overscroll-behavior-x: auto;
+    touch-action: pan-y;
   }
 
   .transfers-table {
-    width: max-content;
-    min-width: 760px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
     font-size: 11px;
   }
 
   .transfers-table th,
   .transfers-table td {
     padding: 7px 8px;
-    white-space: nowrap;
+    white-space: normal;
   }
 
   .stats-panel {
