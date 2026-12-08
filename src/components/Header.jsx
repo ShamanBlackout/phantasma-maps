@@ -94,11 +94,15 @@ export default function Header({
 
       if (isMobileViewport) {
         const mobileInset = 10;
-        const maxHeight = Math.max(220, viewportHeight - mobileInset * 2);
+        const top = Math.min(
+          Math.max(mobileInset, Math.round(triggerRect.bottom + 8)),
+          Math.max(mobileInset, viewportHeight - 240),
+        );
+        const maxHeight = Math.max(220, viewportHeight - top - mobileInset);
 
         setSettingsPopoverStyle({
           left: `${mobileInset}px`,
-          top: `${mobileInset}px`,
+          top: `${top}px`,
           width: `${Math.max(240, viewportWidth - mobileInset * 2)}px`,
           maxHeight: `${maxHeight}px`,
         });
@@ -583,10 +587,19 @@ export default function Header({
             style={settingsPopoverStyle}
           >
             <div className="header-settings-popout-head">
-              <div>
+              <div className="header-settings-popout-title">
                 <strong>Display &amp; Map Settings</strong>
                 <span>Manage view controls and graph rendering density.</span>
               </div>
+              <button
+                type="button"
+                className="header-settings-close"
+                onClick={() => setIsSettingsOpen(false)}
+                aria-label="Close graph settings"
+                title="Close settings"
+              >
+                ×
+              </button>
             </div>
             <div className="header-settings-section">
               <strong className="header-settings-section-title">Display</strong>

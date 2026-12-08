@@ -2021,3 +2021,62 @@ test("desktop stats panel collapse/expand works normally and exits focus mode on
   expect(container.querySelector(".stats-panel")).not.toHaveClass("is-collapsed");
   expect(screen.getByText(/Token intelligence/i)).toBeInTheDocument();
 });
+
+test("mobile settings popout opens below gear trigger and closes via close button", async () => {
+  const originalInnerWidth = window.innerWidth;
+  const originalInnerHeight = window.innerHeight;
+  const user = userEvent.setup();
+
+  window.matchMedia = createMatchMedia(true);
+  global.matchMedia = window.matchMedia;
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    value: 390,
+  });
+  Object.defineProperty(window, "innerHeight", {
+    configurable: true,
+    value: 844,
+  });
+
+  try {
+    const { container } = render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Block Sync/i)).toBeInTheDocument();
+    });
+
+    const trigger = screen.getByRole("button", { name: /open graph settings/i });
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue({
+      top: 10,
+      bottom: 52,
+      left: 338,
+      right: 378,
+      width: 40,
+      height: 42,
+      x: 338,
+      y: 10,
+      toJSON: () => ({}),
+    });
+
+    await user.click(trigger);
+
+    const popout = container.querySelector(".header-settings-popout");
+    expect(popout).toBeInTheDocument();
+    expect(Number.parseFloat(popout.style.top)).toBeGreaterThanOrEqual(52);
+
+    const closeBtn = screen.getByRole("button", {
+      name: /close graph settings/i,
+    });
+    await user.click(closeBtn);
+    expect(container.querySelector(".header-settings-popout")).not.toBeInTheDocument();
+  } finally {
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: originalInnerWidth,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: originalInnerHeight,
+    });
+  }
+});

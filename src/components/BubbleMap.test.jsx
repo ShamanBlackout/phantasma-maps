@@ -282,4 +282,106 @@ describe("BubbleMap canvas renderer", () => {
     rafSpy.mockRestore();
     unmount();
   });
+
+  it("syncs canvas backing size and auto-fits camera when switching from mobile to desktop", async () => {
+    const originalClientWidth = Object.getOwnPropertyDescriptor(
+      HTMLCanvasElement.prototype,
+      "clientWidth",
+    );
+    const originalClientHeight = Object.getOwnPropertyDescriptor(
+      HTMLCanvasElement.prototype,
+      "clientHeight",
+    );
+    Object.defineProperty(HTMLCanvasElement.prototype, "clientWidth", {
+      configurable: true,
+      get: () => 1160,
+    });
+    Object.defineProperty(HTMLCanvasElement.prototype, "clientHeight", {
+      configurable: true,
+      get: () => 792,
+    });
+
+    try {
+      const nodes = [
+        { id: "wallet-a", label: "Wallet A", value: 80, type: "dominant" },
+        { id: "wallet-b", label: "Wallet B", value: 20, type: "minor" },
+      ];
+      const links = [{ source: "wallet-a", target: "wallet-b" }];
+
+      const { rerender, unmount } = render(
+        <BubbleMap
+          nodes={nodes}
+          links={links}
+          onNodeClick={vi.fn()}
+          onNodeHover={vi.fn()}
+          selectedNodeId={null}
+          currentSupply={100}
+          colorTheme="dark"
+          isMobileViewport={true}
+        />,
+      );
+
+      expect(
+        await screen.findByRole("application", {
+          name: /interactive wallet treemap/i,
+        }),
+      ).toBeInTheDocument();
+
+      canvasContext.setTransform.mockClear();
+
+      rerender(
+        <BubbleMap
+          nodes={nodes}
+          links={links}
+          onNodeClick={vi.fn()}
+          onNodeHover={vi.fn()}
+          selectedNodeId={null}
+          currentSupply={100}
+          colorTheme="dark"
+          isMobileViewport={false}
+        />,
+      );
+
+      const canvas = screen.getByRole("application", {
+        name: /interactive wallet graph/i,
+      });
+
+      expect(canvas.width).toBe(1160);
+      expect(canvas.height).toBe(792);
+
+      await waitFor(() => {
+        const fittedCall = canvasContext.setTransform.mock.calls.find(
+          ([scaleX, , , scaleY, translateX, translateY]) =>
+            scaleX > 0 &&
+            scaleX < 1 &&
+            scaleY > 0 &&
+            scaleY < 1 &&
+            translateX > 0 &&
+            translateY > 0,
+        );
+        expect(fittedCall).toBeDefined();
+      });
+
+      unmount();
+    } finally {
+      if (originalClientWidth) {
+        Object.defineProperty(
+          HTMLCanvasElement.prototype,
+          "clientWidth",
+          originalClientWidth,
+        );
+      } else {
+        delete HTMLCanvasElement.prototype.clientWidth;
+      }
+      if (originalClientHeight) {
+        Object.defineProperty(
+          HTMLCanvasElement.prototype,
+          "clientHeight",
+          originalClientHeight,
+        );
+      } else {
+        delete HTMLCanvasElement.prototype.clientHeight;
+      }
+    }
+  });
 });

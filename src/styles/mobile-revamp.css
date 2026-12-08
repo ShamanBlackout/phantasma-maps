@@ -728,11 +728,70 @@
     font-size: 9px;
   }
 
-  /* Responsive stacked cards for All Transactions table on mobile */
+  /* Responsive stacked cards for All Transactions table on mobile (vertical-only scroll) */
+  .transfers-modal-head {
+    max-width: 100%;
+  }
+
+  .transfers-modal-head-top {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .transfers-modal-head-info {
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .transfers-modal-head-title-row {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    max-width: 100%;
+  }
+
+  .transfers-modal-head-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .transactions-export-btn,
+  .transactions-reset-all {
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .transactions-type-toolbar,
+  .transactions-type-pills,
+  .transactions-active-filters {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .transfers-table-wrap > .transfers-table-scroll {
+    overflow-x: hidden;
+    overflow-y: auto;
+    touch-action: pan-y;
+    padding: 8px;
+    box-sizing: border-box;
+  }
+
   .transfers-table,
   .transfers-table tbody {
     display: block;
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+    box-sizing: border-box;
   }
 
   .transfers-table thead {
@@ -743,6 +802,9 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
     padding: 10px 12px;
     margin-bottom: 8px;
     border-radius: 12px;
@@ -755,11 +817,17 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
     padding: 0;
     border: none;
     text-align: right;
     font-size: 12px;
     white-space: normal;
+    flex-wrap: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .transfers-table tr.transactions-row td::before {
@@ -771,6 +839,80 @@
     color: rgba(173, 201, 230, 0.65);
     text-align: left;
     flex-shrink: 0;
+  }
+
+  .transfers-table tr.transactions-row .transfer-counterparty-row {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .transfers-table tr.transactions-row .transfer-counterparty {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    word-break: break-word;
+  }
+
+  .transfers-table tr.transactions-row .transfer-hash-cell {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+
+  .transfers-table tr.transactions-row .transfer-hash {
+    max-width: 120px;
+    min-width: 0;
+  }
+
+  .transfers-table tr:has(.transfers-empty) {
+    display: block;
+    width: 100%;
+  }
+
+  .transfers-table td.transfers-empty {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    white-space: normal;
+    padding: 28px 14px !important;
+  }
+
+  .transfers-pagination {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .transfers-pagination-info {
+    white-space: normal;
+    text-align: center;
+    font-size: 12px;
+  }
+
+  .app-root.theme-kcal-red .transfers-table tr.transactions-row {
+    background: rgba(20, 12, 10, 0.84);
+    border-color: rgba(255, 146, 64, 0.24);
+  }
+
+  .app-root.theme-kcal-red .transfers-table tr.transactions-row td::before {
+    color: rgba(255, 198, 152, 0.72);
+  }
+
+  .app-root.theme-ghost-blue .transfers-table tr.transactions-row {
+    background: rgba(11, 16, 36, 0.84);
+    border-color: rgba(0, 240, 255, 0.26);
+  }
+
+  .app-root.theme-ghost-blue .transfers-table tr.transactions-row td::before {
+    color: rgba(162, 232, 255, 0.74);
   }
 
   .app-root.theme-light .transfers-table tr.transactions-row {

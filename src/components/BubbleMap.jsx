@@ -49,6 +49,24 @@ function easeCubicOut(progress) {
   return 1 - (1 - progress) ** 3;
 }
 
+function computeFitTransform(bounds, width, height, padding = 48) {
+  if (!bounds || !width || !height) return zoomIdentity;
+  const boundsWidth = bounds.maxX - bounds.minX + padding * 2;
+  const boundsHeight = bounds.maxY - bounds.minY + padding * 2;
+  if (
+    !Number.isFinite(boundsWidth) ||
+    !Number.isFinite(boundsHeight) ||
+    boundsWidth <= 0 ||
+    boundsHeight <= 0
+  ) {
+    return zoomIdentity;
+  }
+  const scale = Math.min(width / boundsWidth, height / boundsHeight, 1);
+  const translateX = (width - scale * (bounds.minX + bounds.maxX)) / 2;
+  const translateY = (height - scale * (bounds.minY + bounds.maxY)) / 2;
+  return zoomIdentity.translate(translateX, translateY).scale(scale);
+}
+
 function formatCompactBalance(value) {
   const num = Number(value);
   if (!Number.isFinite(num) || num <= 0) return "0";
@@ -502,6 +520,7 @@ function DesktopOrbitalRadarMap({
   const renderFrameRef = useRef(null);
   const panHintFrameRef = useRef(null);
   const resizeFitFrameRef = useRef(null);
+  const hasMeasuredResizeRef = useRef(false);
   const pendingBoundsRef = useRef(null);
   const lastManualViewportChangeAtRef = useRef(0);
   const lastTouchedIdRef = useRef(null);
@@ -690,24 +709,37 @@ function DesktopOrbitalRadarMap({
     });
   }, []);
 
-  const fitToView = useCallback(() => {
+  const fitToView = useCallback((options = {}) => {
     const canvas = canvasRef.current;
     const bounds = boundsRef.current;
     const zoom = zoomRef.current;
     if (!canvas || !bounds || !zoom) return;
 
-    const { width, height } = viewportRef.current;
+    let { width, height, pixelRatio } = viewportRef.current;
+    if (canvas.clientWidth > 0 && canvas.clientHeight > 0) {
+      const livePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      if (
+        width !== canvas.clientWidth ||
+        height !== canvas.clientHeight ||
+        pixelRatio !== livePixelRatio
+      ) {
+        width = canvas.clientWidth;
+        height = canvas.clientHeight;
+        pixelRatio = livePixelRatio;
+        viewportRef.current = { width, height, pixelRatio };
+      }
+      const backingWidth = Math.round(width * pixelRatio);
+      const backingHeight = Math.round(height * pixelRatio);
+      if (canvas.width !== backingWidth) canvas.width = backingWidth;
+      if (canvas.height !== backingHeight) canvas.height = backingHeight;
+    }
     if (!width || !height) return;
 
-    const padding = 48;
-    const boundsWidth = bounds.maxX - bounds.minX + padding * 2;
-    const boundsHeight = bounds.maxY - bounds.minY + padding * 2;
-    const scale = Math.min(width / boundsWidth, height / boundsHeight, 1);
-    const translateX = (width - scale * (bounds.minX + bounds.maxX)) / 2;
-    const translateY = (height - scale * (bounds.minY + bounds.maxY)) / 2;
-    const fitTransform = zoomIdentity
-      .translate(translateX, translateY)
-      .scale(scale);
+    const fitTransform = computeFitTransform(bounds, width, height);
+    if (options?.immediate) {
+      select(canvas).interrupt().call(zoom.transform, fitTransform);
+      return;
+    }
 
     select(canvas)
       .transition()
@@ -789,6 +821,8 @@ function DesktopOrbitalRadarMap({
         const { width, height } = entry.contentRect;
         if (!width || !height) continue;
 
+        const isFirstMeasurement = !hasMeasuredResizeRef.current;
+        hasMeasuredResizeRef.current = true;
         const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
         const backingWidth = Math.round(width * pixelRatio);
         const backingHeight = Math.round(height * pixelRatio);
@@ -802,7 +836,7 @@ function DesktopOrbitalRadarMap({
         scheduleRedraw();
         schedulePanHintUpdate();
 
-        if (!didViewportChange) continue;
+        if (!didViewportChange && !isFirstMeasurement) continue;
 
         if (resizeFitFrameRef.current !== null) {
           window.cancelAnimationFrame(resizeFitFrameRef.current);
@@ -811,12 +845,13 @@ function DesktopOrbitalRadarMap({
         resizeFitFrameRef.current = window.requestAnimationFrame(() => {
           resizeFitFrameRef.current = null;
           if (
+            !isFirstMeasurement &&
             Date.now() - lastManualViewportChangeAtRef.current <
-            RESIZE_REFIT_IDLE_MS
+              RESIZE_REFIT_IDLE_MS
           ) {
             return;
           }
-          fitToViewRef.current();
+          fitToViewRef.current({ immediate: isFirstMeasurement });
         });
       }
     });
@@ -881,12 +916,17 @@ function DesktopOrbitalRadarMap({
     const height = canvas.clientHeight || 650;
     const centerX = width / 2;
     const centerY = height / 2;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
     viewportRef.current = {
       ...viewportRef.current,
       width,
       height,
-      pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+      pixelRatio,
     };
+    const backingWidth = Math.round(width * pixelRatio);
+    const backingHeight = Math.round(height * pixelRatio);
+    if (canvas.width !== backingWidth) canvas.width = backingWidth;
+    if (canvas.height !== backingHeight) canvas.height = backingHeight;
     transformRef.current = zoomIdentity;
     const context = canvas.getContext("2d");
     if (!context) {
@@ -1736,8 +1776,6 @@ function DesktopOrbitalRadarMap({
       };
     };
     boundsRef.current = computeBounds();
-    schedulePanHintUpdate(boundsRef.current);
-    drawGraph();
 
     let tickCount = 0;
     simulation.on("tick", () => {
@@ -1762,6 +1800,19 @@ function DesktopOrbitalRadarMap({
       });
     zoomRef.current = zoomBehavior;
     select(canvas).call(zoomBehavior).on("dblclick.zoom", null);
+
+    if (canvas.clientWidth > 0 && canvas.clientHeight > 0) {
+      const initialTransform = computeFitTransform(
+        boundsRef.current,
+        width,
+        height,
+      );
+      transformRef.current = initialTransform;
+      select(canvas).call(zoomBehavior.transform, initialTransform);
+    }
+
+    schedulePanHintUpdate(boundsRef.current);
+    drawGraph();
 
     simulation.alpha(0.14).restart();
     resetHover();
