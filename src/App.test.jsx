@@ -2080,3 +2080,102 @@ test("mobile settings popout opens below gear trigger and closes via close butto
     });
   }
 });
+
+test("wallet address search requests depth=1 subgraph in parallel with /connections/address/", async () => {
+  const targetAddress = "P2K3pjd8RokaqxrDrYzE5Ff4p14rkmGjFadpULuJjDVBWkA";
+  const counterpartyAddress = "P2K8mNxHvT3qAaBpFsuWcY9JeGKd4kQ7Rmj6CiDyEF";
+  const requestedUrls = [];
+  const defaultFetch = global.fetch.getMockImplementation();
+
+  global.fetch = vi.fn(async (input, init) => {
+    const url = String(input);
+    requestedUrls.push(url);
+
+    if (url.includes(`/graph/address/${targetAddress}`)) {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          totalSupply: 1000,
+          nodes: [
+            { address: targetAddress, label: "Hub", balance: 800 },
+            { address: counterpartyAddress, label: "Treasury", balance: 200 },
+          ],
+          edges: [
+            {
+              fromAddress: targetAddress,
+              toAddress: counterpartyAddress,
+              amount: 100,
+              txHash: "0xhub1",
+            },
+          ],
+        }),
+      };
+    }
+
+    if (url.includes(`/connections/address/${targetAddress}`)) {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          items: [
+            {
+              counterparty: counterpartyAddress,
+              totalVolume: 100,
+              transactionCount: 2,
+              sentVolume: 100,
+              receivedVolume: 0,
+              sentCount: 2,
+              receivedCount: 0,
+            },
+          ],
+        }),
+      };
+    }
+
+    if (
+      url.includes("/transactions") ||
+      url.includes("/activity") ||
+      url.includes("/intel")
+    ) {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ items: [], total: 0 }),
+      };
+    }
+
+    return defaultFetch(input, init);
+  });
+
+  const user = userEvent.setup();
+  render(<App />);
+
+  await waitFor(() => {
+    expect(screen.getByText(/Showing 2 tracked tokens/i)).toBeInTheDocument();
+  });
+
+  const searchInput = document.getElementById("header-search-input");
+  await user.clear(searchInput);
+  await user.type(searchInput, targetAddress);
+  await user.click(screen.getByRole("button", { name: /submit search/i }));
+
+  expect(
+    await screen.findByRole("button", { name: /clear connections/i }),
+  ).toBeInTheDocument();
+
+  const addressGraphRequest = requestedUrls.find((url) =>
+    url.includes(`/graph/address/${targetAddress}`),
+  );
+  expect(addressGraphRequest).toBeDefined();
+  expect(addressGraphRequest).toContain("depth=1");
+  expect(addressGraphRequest).not.toContain("depth=2");
+  expect(
+    requestedUrls.some((url) =>
+      url.includes(`/connections/address/${targetAddress}`),
+    ),
+  ).toBe(true);
+});
