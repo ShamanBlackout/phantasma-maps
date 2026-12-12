@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtTokenAmount, fmtUsdAmount, formatUtcDateTime } from "../lib/format";
+import { useI18n } from "../i18n/I18nContext";
 import TokenIcon from "./TokenIcon";
 import {
   DistributionBarList,
@@ -15,23 +16,23 @@ const WINDOW_OPTIONS = [
 ];
 
 const FEED_FILTERS = [
-  { key: "all", label: "All" },
-  { key: "dex", label: "DEX" },
-  { key: "exchange", label: "Exchanges" },
-  { key: "whale", label: "Whale Transfers" },
+  { key: "all", labelKey: "analytics.feedAll" },
+  { key: "dex", labelKey: "analytics.feedDex" },
+  { key: "exchange", labelKey: "analytics.feedExchanges" },
+  { key: "whale", labelKey: "analytics.feedWhale" },
 ];
 
 const CATEGORY_META = {
-  dex_buy: { label: "DEX Buy", className: "is-dex-buy" },
-  dex_sell: { label: "DEX Sell", className: "is-dex-sell" },
-  exchange_inflow: { label: "Exchange Inflow", className: "is-ex-inflow" },
-  exchange_outflow: { label: "Exchange Outflow", className: "is-ex-outflow" },
-  whale_transfer: { label: "Whale Transfer", className: "is-whale" },
+  dex_buy: { labelKey: "analytics.catDexBuy", className: "is-dex-buy" },
+  dex_sell: { labelKey: "analytics.catDexSell", className: "is-dex-sell" },
+  exchange_inflow: { labelKey: "analytics.catExInflow", className: "is-ex-inflow" },
+  exchange_outflow: { labelKey: "analytics.catExOutflow", className: "is-ex-outflow" },
+  whale_transfer: { labelKey: "analytics.catWhale", className: "is-whale" },
 };
 
-function shortenAddress(address) {
+function shortenAddress(address, unknownLabel = "Unknown") {
   const clean = String(address || "").trim();
-  if (!clean) return "Unknown";
+  if (!clean) return unknownLabel;
   if (clean.length <= 12) return clean;
   return `${clean.slice(0, 6)}...${clean.slice(-4)}`;
 }
@@ -42,10 +43,10 @@ function formatSignedTokens(value, symbol) {
   return `${prefix}${fmtTokenAmount(Math.abs(numeric))} ${symbol}`.trim();
 }
 
-function formatHhiTier(tier) {
-  if (tier === "high") return "High Concentration";
-  if (tier === "moderate") return "Moderate";
-  return "Low Concentration";
+function formatHhiTier(tier, t) {
+  if (tier === "high") return t("analytics.hhiHigh");
+  if (tier === "moderate") return t("analytics.hhiModerate");
+  return t("analytics.hhiLow");
 }
 
 function resolvePrimaryFeedTarget(item) {
@@ -81,6 +82,7 @@ export default function AnalyticsModal({
   onSwitchToken,
   onSwitchTokenAndLocateAddress,
 }) {
+  const { t } = useI18n();
   const backdropRef = useRef(null);
   const [feedFilter, setFeedFilter] = useState("all");
 
@@ -187,10 +189,10 @@ export default function AnalyticsModal({
   const exchangeNet = Number(flowsData?.exchange?.netFlow ?? 0);
   const exchangeSentiment =
     exchangeNet < 0
-      ? { label: "Net Outflow (Bullish)", tone: "is-bullish" }
+      ? { label: t("analytics.sentimentBullish"), tone: "is-bullish" }
       : exchangeNet > 0
-        ? { label: "Net Inflow (Sell Pressure)", tone: "is-bearish" }
-        : { label: "Balanced Flows", tone: "is-neutral" };
+        ? { label: t("analytics.sentimentBearish"), tone: "is-bearish" }
+        : { label: t("analytics.sentimentNeutral"), tone: "is-neutral" };
 
   return (
     <div
@@ -198,7 +200,7 @@ export default function AnalyticsModal({
       className="analytics-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={`${selectedTokenSymbol} Analytics`}
+      aria-label={t("analytics.modalAria", { symbol: selectedTokenSymbol })}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
           onClose?.();
@@ -216,11 +218,10 @@ export default function AnalyticsModal({
             />
             <div>
               <h2 className="analytics-modal-title">
-                {selectedTokenSymbol} Intelligence
+                {t("analytics.title", { symbol: selectedTokenSymbol })}
               </h2>
               <p className="analytics-modal-subtitle">
-                On-chain token health, Saturn DEX &amp; exchange flows,
-                cross-token overlap &amp; hub centrality
+                {t("analytics.subtitle")}
               </p>
             </div>
           </div>
@@ -229,7 +230,7 @@ export default function AnalyticsModal({
             <div
               className="analytics-tab-bar"
               role="tablist"
-              aria-label="Analytics sections"
+              aria-label={t("analytics.sectionsAria")}
             >
               <button
                 type="button"
@@ -238,7 +239,7 @@ export default function AnalyticsModal({
                 className={`analytics-tab-btn ${activeTab === "health" ? "is-active" : ""}`}
                 onClick={() => onTabChange?.("health")}
               >
-                Token Health
+                {t("analytics.tabHealth")}
               </button>
               <button
                 type="button"
@@ -247,7 +248,7 @@ export default function AnalyticsModal({
                 className={`analytics-tab-btn ${activeTab === "flows" ? "is-active" : ""}`}
                 onClick={() => onTabChange?.("flows")}
               >
-                Exchange &amp; DEX Flows
+                {t("analytics.tabFlows")}
               </button>
               <button
                 type="button"
@@ -256,7 +257,7 @@ export default function AnalyticsModal({
                 className={`analytics-tab-btn ${activeTab === "network" ? "is-active" : ""}`}
                 onClick={() => onTabChange?.("network")}
               >
-                Network &amp; Overlap
+                {t("analytics.tabNetwork")}
               </button>
             </div>
 
@@ -264,7 +265,7 @@ export default function AnalyticsModal({
               <div
                 className="analytics-timeframe-group"
                 role="group"
-                aria-label="Analytics timeframe"
+                aria-label={t("analytics.timeframeAria")}
               >
                 {WINDOW_OPTIONS.map((option) => (
                   <button
@@ -285,8 +286,8 @@ export default function AnalyticsModal({
               className="analytics-icon-btn"
               onClick={() => onRetry?.()}
               disabled={isLoading}
-              aria-label="Refresh analytics"
-              title="Refresh analytics"
+              aria-label={t("analytics.refreshAria")}
+              title={t("analytics.refreshAria")}
             >
               {isLoading ? "..." : "↻"}
             </button>
@@ -294,8 +295,8 @@ export default function AnalyticsModal({
               type="button"
               className="analytics-icon-btn analytics-close-btn"
               onClick={() => onClose?.()}
-              aria-label="Close analytics modal"
-              title="Close (Esc)"
+              aria-label={t("analytics.closeAria")}
+              title={t("analytics.closeTitle")}
             >
               ×
             </button>
@@ -306,7 +307,7 @@ export default function AnalyticsModal({
           {errorMessage ? (
             <div className="analytics-error-banner" role="alert">
               <div>
-                <strong>Unable to load live analytics.</strong>{" "}
+                <strong>{t("analytics.errorPrefix")}</strong>{" "}
                 <span>{errorMessage}</span>
               </div>
               <button
@@ -314,7 +315,7 @@ export default function AnalyticsModal({
                 className="analytics-retry-btn"
                 onClick={() => onRetry?.()}
               >
-                Retry
+                {t("common.retry")}
               </button>
             </div>
           ) : null}
@@ -332,15 +333,15 @@ export default function AnalyticsModal({
             <section
               className="analytics-tab-panel"
               role="tabpanel"
-              aria-label="Token Health"
+              aria-label={t("analytics.tabHealth")}
             >
               {healthData ? (
                 <div className="analytics-coverage-banner">
                   <div className="analytics-coverage-head">
                     <span className="analytics-coverage-title">
-                      Gen3 Tracked Supply Coverage
+                      {t("analytics.coverageTitle")}
                     </span>
-                    <strong className="analytics-coverage-metric">
+                    <strong className="analytics-coverage-metric" translate="no">
                       {fmtTokenAmount(trackedSupplyVal)} /{" "}
                       {fmtTokenAmount(effectiveSupplyVal)} {selectedTokenSymbol}{" "}
                       ({supplyCoveragePct.toFixed(1)}%)
@@ -357,41 +358,57 @@ export default function AnalyticsModal({
                   </div>
                   <p className="analytics-coverage-note">
                     {hasPartialCoverage
-                      ? `${fmtTokenAmount(untrackedSupplyVal)} ${selectedTokenSymbol} (${(100 - supplyCoveragePct).toFixed(1)}%) unindexed — Gen3 indexer only captures transfers from Gen3 onward; dormant pre-Gen3 wallets are not included in tracked holders.`
-                      : "Full on-chain supply is represented in Gen3 indexed holder balances."}
+                      ? t("analytics.coveragePartial", {
+                          amount: fmtTokenAmount(untrackedSupplyVal),
+                          symbol: selectedTokenSymbol,
+                          pct: (100 - supplyCoveragePct).toFixed(1),
+                        })
+                      : t("analytics.coverageFull")}
                   </p>
                 </div>
               ) : null}
 
               <div className="analytics-kpi-grid">
                 <div className="analytics-kpi-card">
-                  <span className="analytics-kpi-label">Nakamoto Coeff.</span>
+                  <span className="analytics-kpi-label">
+                    {t("analytics.nakamotoCoeff")}
+                  </span>
                   <strong className="analytics-kpi-value">
                     {!healthData
                       ? "—"
                       : hasNumericNakamoto
                         ? Number(nakamotoValue).toLocaleString()
-                        : "N/A"}
+                        : t("common.na")}
                   </strong>
                   <span className="analytics-kpi-meta">
                     {!healthData ? (
-                      "Wallets holding ≥50% total supply · Top 10: —"
+                      t("analytics.nakamotoDefaultMeta")
                     ) : hasNumericNakamoto ? (
                       <>
-                        Wallets holding ≥50% total supply · Top 10:{" "}
-                        {`${Number(healthData.concentration?.top10Share ?? 0).toFixed(1)}%`}
+                        {t("analytics.nakamotoMeta", {
+                          pct: Number(
+                            healthData.concentration?.top10Share ?? 0,
+                          ).toFixed(1),
+                        })}
                         {hasPartialCoverage &&
                         nakamotoTrackedVal > 0 &&
                         nakamotoTrackedVal !== Number(nakamotoValue)
-                          ? ` · Gen3 tracked ≥50%: ${nakamotoTrackedVal.toLocaleString()}`
+                          ? t("analytics.gen3TrackedReach", {
+                              count: nakamotoTrackedVal.toLocaleString(),
+                            })
                           : ""}
                       </>
                     ) : (
                       <>
-                        Gen3 tracked supply &lt;50% of total · Top 10:{" "}
-                        {`${Number(healthData.concentration?.top10Share ?? 0).toFixed(1)}%`}
+                        {t("analytics.nakamotoLowCoverageMeta", {
+                          pct: Number(
+                            healthData.concentration?.top10Share ?? 0,
+                          ).toFixed(1),
+                        })}
                         {nakamotoTrackedVal > 0
-                          ? ` · Gen3 tracked ≥50%: ${nakamotoTrackedVal.toLocaleString()}`
+                          ? t("analytics.gen3TrackedReach", {
+                              count: nakamotoTrackedVal.toLocaleString(),
+                            })
                           : ""}
                       </>
                     )}
@@ -400,9 +417,11 @@ export default function AnalyticsModal({
 
                 <div
                   className="analytics-kpi-card"
-                  title="Herfindahl-Hirschman Index measured against total supply (tracked lower bound when Gen3 coverage < 100%); Gini coefficient is measured across indexed holders."
+                  title={t("analytics.hhiCardTitle")}
                 >
-                  <span className="analytics-kpi-label">HHI Index</span>
+                  <span className="analytics-kpi-label">
+                    {t("analytics.hhiIndex")}
+                  </span>
                   <strong className="analytics-kpi-value">
                     {healthData
                       ? Number(
@@ -415,7 +434,7 @@ export default function AnalyticsModal({
                       <span
                         className={`analytics-inline-badge is-${healthData.concentration?.hhiTier || "low"}`}
                       >
-                        {formatHhiTier(healthData.concentration?.hhiTier)}
+                        {formatHhiTier(healthData.concentration?.hhiTier, t)}
                       </span>
                     ) : (
                       "—"
@@ -431,9 +450,9 @@ export default function AnalyticsModal({
 
                 <div className="analytics-kpi-card">
                   <span className="analytics-kpi-label">
-                    Net Issuance ({windowDays}d)
+                    {t("analytics.netIssuance", { days: windowDays })}
                   </span>
-                  <strong className="analytics-kpi-value">
+                  <strong className="analytics-kpi-value" translate="no">
                     {healthData
                       ? formatSignedTokens(
                           healthData.issuance?.netIssuance ?? 0,
@@ -442,24 +461,24 @@ export default function AnalyticsModal({
                       : "—"}
                   </strong>
                   <span className="analytics-kpi-meta">
-                    Mint:{" "}
-                    {healthData
-                      ? fmtTokenAmount(
-                          Number(healthData.issuance?.totalMinted ?? 0),
-                        )
-                      : "—"}{" "}
-                    · Burn:{" "}
-                    {healthData
-                      ? fmtTokenAmount(
-                          Number(healthData.issuance?.totalBurned ?? 0),
-                        )
-                      : "—"}
+                    {t("analytics.mintBurnMeta", {
+                      mint: healthData
+                        ? fmtTokenAmount(
+                            Number(healthData.issuance?.totalMinted ?? 0),
+                          )
+                        : "—",
+                      burn: healthData
+                        ? fmtTokenAmount(
+                            Number(healthData.issuance?.totalBurned ?? 0),
+                          )
+                        : "—",
+                    })}
                   </span>
                 </div>
 
                 <div className="analytics-kpi-card">
                   <span className="analytics-kpi-label">
-                    Annualized Velocity
+                    {t("analytics.annualizedVelocity")}
                   </span>
                   <strong className="analytics-kpi-value">
                     {healthData
@@ -467,16 +486,19 @@ export default function AnalyticsModal({
                       : "—"}
                   </strong>
                   <span className="analytics-kpi-meta">
-                    {windowDays}d turnover:{" "}
-                    {healthData
-                      ? `${Number(healthData.velocity?.periodTurnoverPct ?? 0).toFixed(2)}%`
-                      : "—"}{" "}
-                    · Vol:{" "}
-                    {healthData
-                      ? fmtTokenAmount(
-                          Number(healthData.velocity?.periodVolume ?? 0),
-                        )
-                      : "—"}
+                    {t("analytics.turnoverVolMeta", {
+                      days: windowDays,
+                      turnover: healthData
+                        ? Number(
+                            healthData.velocity?.periodTurnoverPct ?? 0,
+                          ).toFixed(2)
+                        : "—",
+                      vol: healthData
+                        ? fmtTokenAmount(
+                            Number(healthData.velocity?.periodVolume ?? 0),
+                          )
+                        : "—",
+                    })}
                   </span>
                 </div>
               </div>
@@ -485,11 +507,8 @@ export default function AnalyticsModal({
                 <article className="analytics-panel-card">
                   <div className="analytics-panel-head">
                     <div>
-                      <h3>Daily Mint, Burn &amp; Net Issuance</h3>
-                      <p>
-                        Supply emissions vs. voluntary burns (KCAL gas fees
-                        excluded)
-                      </p>
+                      <h3>{t("analytics.dailyIssuanceTitle")}</h3>
+                      <p>{t("analytics.dailyIssuanceDesc")}</p>
                     </div>
                   </div>
                   <DivergingFlowChart
@@ -497,21 +516,19 @@ export default function AnalyticsModal({
                     positiveKey="mintedAmount"
                     negativeKey="burnedAmount"
                     netKey="netIssuance"
-                    positiveLabel="Minted"
-                    negativeLabel="Burned"
-                    netLabel="Net Issuance"
+                    positiveLabel={t("analytics.minted")}
+                    negativeLabel={t("analytics.burned")}
+                    netLabel={t("analytics.netIssuanceLabel")}
                     unit={selectedTokenSymbol}
-                    emptyMessage="No mint or burn events recorded during this window."
+                    emptyMessage={t("analytics.noMintBurnEvents")}
                   />
                 </article>
 
                 <article className="analytics-panel-card">
                   <div className="analytics-panel-head">
                     <div>
-                      <h3>Token Velocity &amp; Daily Turnover</h3>
-                      <p>
-                        Daily transfer volume as a percentage of current supply
-                      </p>
+                      <h3>{t("analytics.velocityTitle")}</h3>
+                      <p>{t("analytics.velocityDesc")}</p>
                     </div>
                   </div>
                   <VelocityAreaChart
@@ -523,15 +540,16 @@ export default function AnalyticsModal({
                 <article className="analytics-panel-card">
                   <div className="analytics-panel-head">
                     <div>
-                      <h3>Holder Size Bands</h3>
-                      <p>
-                        Address breakdown by total supply tier (% of Gen3 tracked
-                        supply)
-                      </p>
+                      <h3>{t("analytics.holderBandsTitle")}</h3>
+                      <p>{t("analytics.holderBandsDesc")}</p>
                     </div>
                     <span className="analytics-panel-chip">
                       {healthData
-                        ? `${Number(healthData.holderCount ?? 0).toLocaleString()} holders`
+                        ? t("analytics.holdersCount", {
+                            count: Number(
+                              healthData.holderCount ?? 0,
+                            ).toLocaleString(),
+                          })
                         : "—"}
                     </span>
                   </div>
@@ -545,15 +563,16 @@ export default function AnalyticsModal({
                 <article className="analytics-panel-card">
                   <div className="analytics-panel-head">
                     <div>
-                      <h3>Dormancy / HODL Waves</h3>
-                      <p>
-                        Gen3 tracked supply share grouped by last on-chain
-                        transfer age
-                      </p>
+                      <h3>{t("analytics.dormancyTitle")}</h3>
+                      <p>{t("analytics.dormancyDesc")}</p>
                     </div>
                     <span className="analytics-panel-chip">
                       {healthData
-                        ? `${Number(healthData.dormancy?.dormant90dPlusPct ?? 0).toFixed(1)}% dormant 90d+`
+                        ? t("analytics.dormant90dMeta", {
+                            pct: Number(
+                              healthData.dormancy?.dormant90dPlusPct ?? 0,
+                            ).toFixed(1),
+                          })
                         : "—"}
                     </span>
                   </div>
@@ -569,14 +588,14 @@ export default function AnalyticsModal({
             <section
               className="analytics-tab-panel"
               role="tabpanel"
-              aria-label="Exchange & DEX Flows"
+              aria-label={t("analytics.tabFlows")}
             >
               <div className="analytics-kpi-grid">
                 <div className="analytics-kpi-card">
                   <span className="analytics-kpi-label">
-                    Saturn DEX Net Flow ({windowDays}d)
+                    {t("analytics.dexNetFlow", { days: windowDays })}
                   </span>
-                  <strong className="analytics-kpi-value">
+                  <strong className="analytics-kpi-value" translate="no">
                     {flowsData
                       ? formatSignedTokens(
                           flowsData.dex?.netFlow ?? 0,
@@ -591,19 +610,22 @@ export default function AnalyticsModal({
                     />
                   </div>
                   <span className="analytics-kpi-meta">
-                    Buy {dexBuyPct}% (
-                    {fmtTokenAmount(Number(flowsData?.dex?.totalBuyVolume ?? 0))}
-                    ) · Sell {100 - dexBuyPct}% (
-                    {fmtTokenAmount(
-                      Number(flowsData?.dex?.totalSellVolume ?? 0),
-                    )}
-                    )
+                    {t("analytics.buySellMeta", {
+                      buyPct: dexBuyPct,
+                      buyVol: fmtTokenAmount(
+                        Number(flowsData?.dex?.totalBuyVolume ?? 0),
+                      ),
+                      sellPct: 100 - dexBuyPct,
+                      sellVol: fmtTokenAmount(
+                        Number(flowsData?.dex?.totalSellVolume ?? 0),
+                      ),
+                    })}
                   </span>
                 </div>
 
                 <div className="analytics-kpi-card">
                   <span className="analytics-kpi-label">
-                    Unique DEX Swappers
+                    {t("analytics.uniqueSwappers")}
                   </span>
                   <strong className="analytics-kpi-value">
                     {flowsData
@@ -612,16 +634,19 @@ export default function AnalyticsModal({
                   </strong>
                   <span className="analytics-kpi-meta">
                     {flowsData
-                      ? `${Number(flowsData.dex?.totalBuyCount ?? 0)} buys · ${Number(flowsData.dex?.totalSellCount ?? 0)} sells`
+                      ? t("analytics.buysSellsMeta", {
+                          buys: Number(flowsData.dex?.totalBuyCount ?? 0),
+                          sells: Number(flowsData.dex?.totalSellCount ?? 0),
+                        })
                       : "—"}
                   </span>
                 </div>
 
                 <div className="analytics-kpi-card">
                   <span className="analytics-kpi-label">
-                    Exchange Net Flow ({windowDays}d)
+                    {t("analytics.exchangeNetFlow", { days: windowDays })}
                   </span>
-                  <strong className="analytics-kpi-value">
+                  <strong className="analytics-kpi-value" translate="no">
                     {flowsData
                       ? formatSignedTokens(
                           exchangeNet,
@@ -640,7 +665,7 @@ export default function AnalyticsModal({
 
                 <div className="analytics-kpi-card">
                   <span className="analytics-kpi-label">
-                    Whale Alerts ({windowDays}d)
+                    {t("analytics.whaleAlerts", { days: windowDays })}
                   </span>
                   <strong className="analytics-kpi-value">
                     {flowsData
@@ -648,14 +673,15 @@ export default function AnalyticsModal({
                       : "—"}
                   </strong>
                   <span className="analytics-kpi-meta">
-                    Threshold ≥{" "}
-                    {flowsData?.whaleThresholdPct ?? 0.05}% supply (
-                    {flowsData
-                      ? fmtTokenAmount(
-                          Number(flowsData.whaleThresholdAmount ?? 0),
-                        )
-                      : "—"}{" "}
-                    {selectedTokenSymbol})
+                    {t("analytics.whaleThresholdMeta", {
+                      pct: flowsData?.whaleThresholdPct ?? 0.05,
+                      amount: flowsData
+                        ? fmtTokenAmount(
+                            Number(flowsData.whaleThresholdAmount ?? 0),
+                          )
+                        : "—",
+                      symbol: selectedTokenSymbol,
+                    })}
                   </span>
                 </div>
               </div>
@@ -664,11 +690,8 @@ export default function AnalyticsModal({
                 <article className="analytics-panel-card">
                   <div className="analytics-panel-head">
                     <div>
-                      <h3>Saturn DEX Buy vs. Sell Pressure</h3>
-                      <p>
-                        Pool outbound buys (+) vs. trader inbound sells (−)
-                        across indexed pools
-                      </p>
+                      <h3>{t("analytics.dexPressureTitle")}</h3>
+                      <p>{t("analytics.dexPressureDesc")}</p>
                     </div>
                   </div>
                   <DivergingFlowChart
@@ -676,28 +699,32 @@ export default function AnalyticsModal({
                     positiveKey="buyVolume"
                     negativeKey="sellVolume"
                     netKey="netFlow"
-                    positiveLabel="DEX Buy"
-                    negativeLabel="DEX Sell"
-                    netLabel="Net DEX"
+                    positiveLabel={t("analytics.dexBuy")}
+                    negativeLabel={t("analytics.dexSell")}
+                    netLabel={t("analytics.netDex")}
                     unit={selectedTokenSymbol}
                     extraMetaFormatter={(row) =>
-                      `${Number(row?.uniqueSwappers ?? 0)} swappers`
+                      t("analytics.swappersCount", {
+                        count: Number(row?.uniqueSwappers ?? 0),
+                      })
                     }
-                    emptyMessage="No Saturn DEX swaps observed for this token in this window."
+                    emptyMessage={t("analytics.noDexSwaps")}
                   />
                 </article>
 
                 <article className="analytics-panel-card">
                   <div className="analytics-panel-head">
                     <div>
-                      <h3>Exchange &amp; Treasury Net Flow</h3>
-                      <p>
-                        Exchange/treasury inflows (+) vs. user withdrawals (−)
-                      </p>
+                      <h3>{t("analytics.exchangeFlowTitle")}</h3>
+                      <p>{t("analytics.exchangeFlowDesc")}</p>
                     </div>
                     <span className="analytics-panel-chip">
                       {flowsData
-                        ? `${Number(flowsData.exchange?.trackedEntityCount ?? 0)} labeled entities`
+                        ? t("analytics.labeledEntitiesCount", {
+                            count: Number(
+                              flowsData.exchange?.trackedEntityCount ?? 0,
+                            ),
+                          })
                         : "—"}
                     </span>
                   </div>
@@ -706,11 +733,11 @@ export default function AnalyticsModal({
                     positiveKey="inflowVolume"
                     negativeKey="outflowVolume"
                     netKey="netFlow"
-                    positiveLabel="Inflow"
-                    negativeLabel="Outflow"
-                    netLabel="Net Exchange"
+                    positiveLabel={t("analytics.inflow")}
+                    negativeLabel={t("analytics.outflow")}
+                    netLabel={t("analytics.netExchange")}
                     unit={selectedTokenSymbol}
-                    emptyMessage="No labeled exchange or treasury transfers detected in this window."
+                    emptyMessage={t("analytics.noExchangeTransfers")}
                   />
                 </article>
               </div>
@@ -720,24 +747,21 @@ export default function AnalyticsModal({
                 <article className="analytics-panel-card analytics-full-card">
                   <div className="analytics-panel-head">
                     <div>
-                      <h3>Tracked Pools, Exchanges &amp; Treasuries</h3>
-                      <p>
-                        Click Locate to inspect the entity on the map or view
-                        transactions
-                      </p>
+                      <h3>{t("analytics.trackedEntitiesTitle")}</h3>
+                      <p>{t("analytics.trackedEntitiesDesc")}</p>
                     </div>
                   </div>
                   <div className="analytics-table-scroll">
                     <table className="analytics-entities-table">
                       <thead>
                         <tr>
-                          <th>Entity</th>
-                          <th>Type</th>
-                          <th>Inflow</th>
-                          <th>Outflow</th>
-                          <th>Net Flow</th>
-                          <th>Balance</th>
-                          <th>Actions</th>
+                          <th>{t("analytics.colEntity")}</th>
+                          <th>{t("analytics.colType")}</th>
+                          <th>{t("analytics.colInflow")}</th>
+                          <th>{t("analytics.colOutflow")}</th>
+                          <th>{t("analytics.colNetFlow")}</th>
+                          <th>{t("analytics.colBalance")}</th>
+                          <th>{t("analytics.colActions")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -746,7 +770,12 @@ export default function AnalyticsModal({
                             <td>
                               <div className="analytics-entity-name">
                                 <strong>{entity.label}</strong>
-                                <span>{shortenAddress(entity.address)}</span>
+                                <span translate="no">
+                                  {shortenAddress(
+                                    entity.address,
+                                    t("common.unknown"),
+                                  )}
+                                </span>
                               </div>
                             </td>
                             <td>
@@ -754,8 +783,8 @@ export default function AnalyticsModal({
                                 className={`analytics-category-pill ${entity.category === "dex_pool" ? "is-dex-buy" : "is-ex-inflow"}`}
                               >
                                 {entity.category === "dex_pool"
-                                  ? "DEX Pool"
-                                  : "Exchange"}
+                                  ? t("analytics.typeDexPool")
+                                  : t("analytics.typeExchange")}
                               </span>
                             </td>
                             <td>{fmtTokenAmount(entity.inflowVolume)}</td>
@@ -768,6 +797,7 @@ export default function AnalyticsModal({
                                     ? "is-neg"
                                     : ""
                               }
+                              translate="no"
                             >
                               {formatSignedTokens(
                                 entity.netFlow,
@@ -784,7 +814,7 @@ export default function AnalyticsModal({
                                     onLocateAddress?.(entity.address)
                                   }
                                 >
-                                  Locate
+                                  {t("analytics.locate")}
                                 </button>
                                 <button
                                   type="button"
@@ -796,7 +826,7 @@ export default function AnalyticsModal({
                                     )
                                   }
                                 >
-                                  View Tx
+                                  {t("analytics.viewTx")}
                                 </button>
                               </div>
                             </td>
@@ -811,16 +841,13 @@ export default function AnalyticsModal({
               <article className="analytics-panel-card analytics-full-card">
                 <div className="analytics-panel-head">
                   <div>
-                    <h3>Whale Flow &amp; Alert Feed</h3>
-                    <p>
-                      Large transfers classified by Saturn DEX and labeled
-                      exchange counterparties
-                    </p>
+                    <h3>{t("analytics.whaleFeedTitle")}</h3>
+                    <p>{t("analytics.whaleFeedDesc")}</p>
                   </div>
                   <div
                     className="analytics-feed-filters"
                     role="group"
-                    aria-label="Filter whale transfers"
+                    aria-label={t("analytics.filterWhaleAria")}
                   >
                     {FEED_FILTERS.map((filter) => (
                       <button
@@ -830,7 +857,7 @@ export default function AnalyticsModal({
                         aria-pressed={feedFilter === filter.key}
                         onClick={() => setFeedFilter(filter.key)}
                       >
-                        {filter.label}
+                        {t(filter.labelKey)}
                       </button>
                     ))}
                   </div>
@@ -838,14 +865,13 @@ export default function AnalyticsModal({
 
                 {filteredWhaleTransfers.length === 0 ? (
                   <div className="analytics-chart-empty" role="status">
-                    No whale or flow alerts match this filter in the{" "}
-                    {windowDays}d window.
+                    {t("analytics.noWhaleMatches", { days: windowDays })}
                   </div>
                 ) : (
                   <div className="analytics-whale-feed">
                     {filteredWhaleTransfers.map((tx) => {
                       const catMeta = CATEGORY_META[tx.category] || {
-                        label: "Transfer",
+                        labelKey: "analytics.catTransfer",
                         className: "is-whale",
                       };
                       const primaryTarget = resolvePrimaryFeedTarget(tx);
@@ -859,9 +885,9 @@ export default function AnalyticsModal({
                               <span
                                 className={`analytics-category-pill ${catMeta.className}`}
                               >
-                                {catMeta.label}
+                                {t(catMeta.labelKey)}
                               </span>
-                              <strong className="analytics-whale-amount">
+                              <strong className="analytics-whale-amount" translate="no">
                                 {fmtTokenAmount(tx.amount)}{" "}
                                 {selectedTokenSymbol}
                               </strong>
@@ -869,7 +895,7 @@ export default function AnalyticsModal({
                                 ({Number(tx.shareOfSupplyPct ?? 0).toFixed(2)}%)
                               </span>
                               {hasPrice ? (
-                                <span className="analytics-whale-usd">
+                                <span className="analytics-whale-usd" translate="no">
                                   {fmtUsdAmount(
                                     Number(tx.amount) * Number(tokenPrice),
                                   )}
@@ -881,21 +907,35 @@ export default function AnalyticsModal({
                               <button
                                 type="button"
                                 className="analytics-addr-link"
+                                translate="no"
                                 onClick={() => onLocateAddress?.(tx.fromAddress)}
-                                title={`Locate sender ${tx.fromAddress} on map`}
+                                title={t("analytics.locateSenderTitle", {
+                                  addr: tx.fromAddress,
+                                })}
                               >
-                                {tx.fromLabel || shortenAddress(tx.fromAddress)}
+                                {tx.fromLabel ||
+                                  shortenAddress(
+                                    tx.fromAddress,
+                                    t("common.unknown"),
+                                  )}
                               </button>
                               <span aria-hidden="true">→</span>
                               <button
                                 type="button"
                                 className="analytics-addr-link"
+                                translate="no"
                                 onClick={() => onLocateAddress?.(tx.toAddress)}
-                                title={`Locate recipient ${tx.toAddress} on map`}
+                                title={t("analytics.locateRecipientTitle", {
+                                  addr: tx.toAddress,
+                                })}
                               >
-                                {tx.toLabel || shortenAddress(tx.toAddress)}
+                                {tx.toLabel ||
+                                  shortenAddress(
+                                    tx.toAddress,
+                                    t("common.unknown"),
+                                  )}
                               </button>
-                              <span className="analytics-whale-time">
+                              <span className="analytics-whale-time" translate="no">
                                 {formatUtcDateTime(tx.timestamp)}
                               </span>
                             </div>
@@ -909,7 +949,7 @@ export default function AnalyticsModal({
                                 onLocateAddress?.(primaryTarget.address)
                               }
                             >
-                              Locate on Map
+                              {t("analytics.locateOnMap")}
                             </button>
                             <button
                               type="button"
@@ -921,7 +961,7 @@ export default function AnalyticsModal({
                                 )
                               }
                             >
-                              View Tx
+                              {t("analytics.viewTx")}
                             </button>
                           </div>
                         </div>
@@ -935,14 +975,14 @@ export default function AnalyticsModal({
             <section
               className="analytics-tab-panel"
               role="tabpanel"
-              aria-label="Network & Overlap"
+              aria-label={t("analytics.tabNetwork")}
             >
               <div className="analytics-network-toolbar">
                 <span className="analytics-network-scope">
-                  Scope:{" "}
+                  {t("analytics.scopePrefix")}
                   {includeContracts
-                    ? "All wallets & smart contracts (P + S)"
-                    : "User wallets only (P2K)"}
+                    ? t("analytics.scopeAll")
+                    : t("analytics.scopeUsers")}
                 </span>
                 <button
                   type="button"
@@ -950,14 +990,14 @@ export default function AnalyticsModal({
                   aria-pressed={includeContracts}
                   onClick={() => onIncludeContractsChange?.(!includeContracts)}
                 >
-                  Include contracts
+                  {t("analytics.includeContracts")}
                 </button>
               </div>
 
               <div className="analytics-kpi-grid">
                 <div className="analytics-kpi-card">
                   <span className="analytics-kpi-label">
-                    Multi-Token Holders
+                    {t("analytics.multiTokenHolders")}
                   </span>
                   <strong className="analytics-kpi-value">
                     {networkData
@@ -968,29 +1008,45 @@ export default function AnalyticsModal({
                   </strong>
                   <span className="analytics-kpi-meta">
                     {networkData
-                      ? `${Number(networkData.multiTokenSharePct ?? 0).toFixed(1)}% of ${Number(networkData.baseHolderCount ?? 0).toLocaleString()} holders hold 2+ tokens`
+                      ? t("analytics.multiTokenMeta", {
+                          pct: Number(
+                            networkData.multiTokenSharePct ?? 0,
+                          ).toFixed(1),
+                          total: Number(
+                            networkData.baseHolderCount ?? 0,
+                          ).toLocaleString(),
+                        })
                       : "—"}
                   </span>
                 </div>
 
                 <div className="analytics-kpi-card">
                   <span className="analytics-kpi-label">
-                    Top Token Overlap
+                    {t("analytics.topTokenOverlap")}
                   </span>
-                  <strong className="analytics-kpi-value">
+                  <strong className="analytics-kpi-value" translate="no">
                     {networkData?.overlapPairs?.[0]
                       ? networkData.overlapPairs[0].tokenSymbol
                       : "—"}
                   </strong>
                   <span className="analytics-kpi-meta">
                     {networkData?.overlapPairs?.[0]
-                      ? `${Number(networkData.overlapPairs[0].sharedHolders).toLocaleString()} shared wallets (${Number(networkData.overlapPairs[0].baseOverlapPct).toFixed(1)}%)`
-                      : "No overlap data"}
+                      ? t("analytics.sharedWalletsMeta", {
+                          count: Number(
+                            networkData.overlapPairs[0].sharedHolders,
+                          ).toLocaleString(),
+                          pct: Number(
+                            networkData.overlapPairs[0].baseOverlapPct,
+                          ).toFixed(1),
+                        })
+                      : t("analytics.noOverlapData")}
                   </span>
                 </div>
 
                 <div className="analytics-kpi-card">
-                  <span className="analytics-kpi-label">Connected Nodes</span>
+                  <span className="analytics-kpi-label">
+                    {t("analytics.connectedNodes")}
+                  </span>
                   <strong className="analytics-kpi-value">
                     {networkData
                       ? Number(
@@ -999,19 +1055,23 @@ export default function AnalyticsModal({
                       : "—"}
                   </strong>
                   <span className="analytics-kpi-meta">
-                    Active wallets ranked by PageRank &amp; degree
+                    {t("analytics.connectedNodesMeta")}
                   </span>
                 </div>
 
                 <div className="analytics-kpi-card">
-                  <span className="analytics-kpi-label">Role Transitions</span>
+                  <span className="analytics-kpi-label">
+                    {t("analytics.roleTransitions")}
+                  </span>
                   <strong className="analytics-kpi-value">
                     {networkData
                       ? (networkData.labelTransitions || []).length.toLocaleString()
                       : "—"}
                   </strong>
                   <span className="analytics-kpi-meta">
-                    Recent behavioral label shifts in {selectedTokenSymbol}
+                    {t("analytics.roleTransitionsMeta", {
+                      symbol: selectedTokenSymbol,
+                    })}
                   </span>
                 </div>
               </div>
@@ -1020,16 +1080,17 @@ export default function AnalyticsModal({
                 <article className="analytics-panel-card">
                   <div className="analytics-panel-head">
                     <div>
-                      <h3>Cross-Token Holder Overlap</h3>
+                      <h3>{t("analytics.crossTokenOverlapTitle")}</h3>
                       <p>
-                        Tokens sharing the most active {selectedTokenSymbol}{" "}
-                        holders
+                        {t("analytics.crossTokenOverlapDesc", {
+                          symbol: selectedTokenSymbol,
+                        })}
                       </p>
                     </div>
                   </div>
                   {!networkData?.overlapPairs?.length ? (
                     <div className="analytics-chart-empty" role="status">
-                      No cross-token holder overlap found for this scope.
+                      {t("analytics.noOverlapFound")}
                     </div>
                   ) : (
                     <div className="analytics-overlap-list">
@@ -1052,17 +1113,21 @@ export default function AnalyticsModal({
                                   )}
                                   size={16}
                                 />
-                                <strong>{pair.tokenSymbol}</strong>
+                                <strong translate="no">{pair.tokenSymbol}</strong>
                                 <span className="analytics-overlap-jaccard">
-                                  Jaccard {Number(pair.jaccardPct ?? 0).toFixed(1)}%
+                                  {t("analytics.jaccard", {
+                                    pct: Number(pair.jaccardPct ?? 0).toFixed(1),
+                                  })}
                                 </span>
                               </span>
                               <span className="analytics-overlap-metrics">
                                 <span>
-                                  {Number(
-                                    pair.sharedHolders ?? 0,
-                                  ).toLocaleString()}
-                                  w ({pct.toFixed(1)}%)
+                                  {t("analytics.sharedShort", {
+                                    count: Number(
+                                      pair.sharedHolders ?? 0,
+                                    ).toLocaleString(),
+                                    pct: pct.toFixed(1),
+                                  })}
                                 </span>
                                 <button
                                   type="button"
@@ -1070,9 +1135,11 @@ export default function AnalyticsModal({
                                   onClick={() =>
                                     onSwitchToken?.(pair.tokenSymbol)
                                   }
-                                  title={`Switch map to ${pair.tokenSymbol}`}
+                                  title={t("analytics.switchTokenTitle", {
+                                    symbol: pair.tokenSymbol,
+                                  })}
                                 >
-                                  Switch
+                                  {t("analytics.switchBtn")}
                                 </button>
                               </span>
                             </div>
@@ -1092,15 +1159,15 @@ export default function AnalyticsModal({
                 <article className="analytics-panel-card">
                   <div className="analytics-panel-head">
                     <div>
-                      <h3>Recent Label Transitions</h3>
-                      <p>
-                        Behavioral role shifts across recent classifier runs
-                      </p>
+                      <h3>{t("analytics.recentTransitionsTitle")}</h3>
+                      <p>{t("analytics.recentTransitionsDesc")}</p>
                     </div>
                   </div>
                   {!networkData?.labelTransitions?.length ? (
                     <div className="analytics-chart-empty" role="status">
-                      No role transitions recorded for {selectedTokenSymbol}.
+                      {t("analytics.noTransitionsRecorded", {
+                        symbol: selectedTokenSymbol,
+                      })}
                     </div>
                   ) : (
                     <div className="analytics-transition-list">
@@ -1112,15 +1179,20 @@ export default function AnalyticsModal({
                           <div className="analytics-transition-main">
                             <div className="analytics-transition-badges">
                               <span className="analytics-transition-prev">
-                                {item.previousLabel || "Unlabeled"}
+                                {item.previousLabel || t("common.unlabeled")}
                               </span>
                               <span aria-hidden="true">→</span>
                               <span className="analytics-transition-next">
-                                {item.newLabel || "Unlabeled"}
+                                {item.newLabel || t("common.unlabeled")}
                               </span>
                             </div>
                             <div className="analytics-transition-meta">
-                              <span>{shortenAddress(item.address)}</span>
+                              <span translate="no">
+                                {shortenAddress(
+                                  item.address,
+                                  t("common.unknown"),
+                                )}
+                              </span>
                               <span>·</span>
                               <span>
                                 {String(item.changedAt || "").slice(0, 10)}
@@ -1132,7 +1204,7 @@ export default function AnalyticsModal({
                             className="analytics-row-btn"
                             onClick={() => onLocateAddress?.(item.address)}
                           >
-                            Locate
+                            {t("analytics.locate")}
                           </button>
                         </div>
                       ))}
@@ -1144,30 +1216,28 @@ export default function AnalyticsModal({
               <article className="analytics-panel-card analytics-full-card">
                 <div className="analytics-panel-head">
                   <div>
-                    <h3>Network Centrality &amp; Key Hubs</h3>
-                    <p>
-                      Composite score combining partner degree, transfer volume,
-                      and 2-hop PageRank importance
-                    </p>
+                    <h3>{t("analytics.centralityTitle")}</h3>
+                    <p>{t("analytics.centralityDesc")}</p>
                   </div>
                 </div>
                 {!networkData?.centrality?.topNodes?.length ? (
                   <div className="analytics-chart-empty" role="status">
-                    No connected graph nodes available yet for{" "}
-                    {selectedTokenSymbol}.
+                    {t("analytics.noConnectedNodes", {
+                      symbol: selectedTokenSymbol,
+                    })}
                   </div>
                 ) : (
                   <div className="analytics-table-scroll">
                     <table className="analytics-entities-table">
                       <thead>
                         <tr>
-                          <th>Rank</th>
-                          <th>Wallet / Label</th>
-                          <th>Centrality</th>
-                          <th>Partners</th>
-                          <th>Flow Volume</th>
-                          <th>2-Hop Reach</th>
-                          <th>Actions</th>
+                          <th>{t("analytics.colRank")}</th>
+                          <th>{t("analytics.colWalletLabel")}</th>
+                          <th>{t("analytics.colCentrality")}</th>
+                          <th>{t("analytics.colPartners")}</th>
+                          <th>{t("analytics.colFlowVol")}</th>
+                          <th>{t("analytics.colTwoHop")}</th>
+                          <th>{t("analytics.colActions")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1178,10 +1248,19 @@ export default function AnalyticsModal({
                             </td>
                             <td>
                               <div className="analytics-entity-name">
-                                <strong>
-                                  {hub.label || shortenAddress(hub.address)}
+                                <strong translate={!hub.label ? "no" : undefined}>
+                                  {hub.label ||
+                                    shortenAddress(
+                                      hub.address,
+                                      t("common.unknown"),
+                                    )}
                                 </strong>
-                                <span>{shortenAddress(hub.address)}</span>
+                                <span translate="no">
+                                  {shortenAddress(
+                                    hub.address,
+                                    t("common.unknown"),
+                                  )}
+                                </span>
                               </div>
                             </td>
                             <td>
@@ -1213,7 +1292,7 @@ export default function AnalyticsModal({
                                   className="analytics-row-btn"
                                   onClick={() => onLocateAddress?.(hub.address)}
                                 >
-                                  Locate
+                                  {t("analytics.locate")}
                                 </button>
                                 <button
                                   type="button"
@@ -1225,7 +1304,7 @@ export default function AnalyticsModal({
                                     )
                                   }
                                 >
-                                  View Tx
+                                  {t("analytics.viewTx")}
                                 </button>
                               </div>
                             </td>
@@ -1240,28 +1319,32 @@ export default function AnalyticsModal({
               <article className="analytics-panel-card analytics-full-card">
                 <div className="analytics-panel-head">
                   <div>
-                    <h3>Multi-Token Whales (&quot;Smart Money&quot;)</h3>
+                    <h3>{t("analytics.smartMoneyTitle")}</h3>
                     <p>
-                      Top diversified {selectedTokenSymbol} holders — click any
-                      held token chip to jump straight to that wallet on its
-                      map
+                      {t("analytics.smartMoneyDesc", {
+                        symbol: selectedTokenSymbol,
+                      })}
                     </p>
                   </div>
                 </div>
                 {!networkData?.smartMoneyHolders?.length ? (
                   <div className="analytics-chart-empty" role="status">
-                    No multi-token holders found in this scope.
+                    {t("analytics.noMultiTokenFound")}
                   </div>
                 ) : (
                   <div className="analytics-table-scroll">
                     <table className="analytics-entities-table">
                       <thead>
                         <tr>
-                          <th>Wallet / Label</th>
-                          <th>{selectedTokenSymbol} Balance</th>
-                          <th>Tokens</th>
-                          <th>Other Holdings</th>
-                          <th>Actions</th>
+                          <th>{t("analytics.colWalletLabel")}</th>
+                          <th>
+                            {t("analytics.colTokenBalance", {
+                              symbol: selectedTokenSymbol,
+                            })}
+                          </th>
+                          <th>{t("analytics.colTokens")}</th>
+                          <th>{t("analytics.colOtherHoldings")}</th>
+                          <th>{t("analytics.colActions")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1269,11 +1352,19 @@ export default function AnalyticsModal({
                           <tr key={holder.address}>
                             <td>
                               <div className="analytics-entity-name">
-                                <strong>
+                                <strong translate={!holder.label ? "no" : undefined}>
                                   {holder.label ||
-                                    shortenAddress(holder.address)}
+                                    shortenAddress(
+                                      holder.address,
+                                      t("common.unknown"),
+                                    )}
                                 </strong>
-                                <span>{shortenAddress(holder.address)}</span>
+                                <span translate="no">
+                                  {shortenAddress(
+                                    holder.address,
+                                    t("common.unknown"),
+                                  )}
+                                </span>
                               </div>
                             </td>
                             <td>
@@ -1284,7 +1375,9 @@ export default function AnalyticsModal({
                             </td>
                             <td>
                               <span className="analytics-panel-chip">
-                                {holder.tokenCount} tokens
+                                {t("analytics.tokensBadge", {
+                                  count: holder.tokenCount,
+                                })}
                               </span>
                             </td>
                             <td>
@@ -1294,13 +1387,18 @@ export default function AnalyticsModal({
                                     key={other.tokenSymbol}
                                     type="button"
                                     className="analytics-portfolio-chip"
+                                    translate="no"
                                     onClick={() =>
                                       onSwitchTokenAndLocateAddress?.(
                                         other.tokenSymbol,
                                         holder.address,
                                       )
                                     }
-                                    title={`Switch to ${other.tokenSymbol} and locate ${holder.address} (${fmtTokenAmount(other.balance)} ${other.tokenSymbol})`}
+                                    title={t("selected.switchAndLocate", {
+                                      symbol: other.tokenSymbol,
+                                      addr: holder.address,
+                                      amount: fmtTokenAmount(other.balance),
+                                    })}
                                   >
                                     {other.tokenSymbol} ·{" "}
                                     {fmtTokenAmount(other.balance)}
@@ -1317,7 +1415,7 @@ export default function AnalyticsModal({
                                     onLocateAddress?.(holder.address)
                                   }
                                 >
-                                  Locate
+                                  {t("analytics.locate")}
                                 </button>
                                 <button
                                   type="button"
@@ -1329,7 +1427,7 @@ export default function AnalyticsModal({
                                     )
                                   }
                                 >
-                                  View Tx
+                                  {t("analytics.viewTx")}
                                 </button>
                               </div>
                             </td>

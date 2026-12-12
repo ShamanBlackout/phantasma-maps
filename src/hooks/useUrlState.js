@@ -21,6 +21,7 @@ export function readUrlParams() {
       traceFrom: params.get("tfrom") || "",
       traceTo: params.get("tto") || "",
       tracePath: params.get("tpath") || "",
+      lang: params.get("lang") || "",
     };
   } catch {
     return {
@@ -37,6 +38,7 @@ export function readUrlParams() {
       traceFrom: "",
       traceTo: "",
       tracePath: "",
+      lang: "",
     };
   }
 }
@@ -148,6 +150,15 @@ export default function useUrlState(
         params.set("tpath", normalizedTracePath);
       } else {
         params.delete("tpath");
+      }
+
+      const normalizedLang = String(options?.locale || "")
+        .trim()
+        .toLowerCase();
+      if (normalizedLang && normalizedLang !== "en") {
+        params.set("lang", normalizedLang);
+      } else {
+        params.delete("lang");
       }
 
       window.history.replaceState(null, "", `?${params.toString()}`);

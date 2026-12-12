@@ -11,6 +11,7 @@ import {
 import { buildApiErrorRecord } from "../api/apiErrors";
 
 export default function useSyncStatusPolling({
+  onDetectedCountry,
   setBlockSyncHeight,
   setBlockSyncTargetHeight,
   setBlockSyncUpdatedAt,
@@ -49,6 +50,9 @@ export default function useSyncStatusPolling({
         setBlockSyncUpdatedAt(
           Number.isFinite(nextUpdatedAt) ? nextUpdatedAt : null,
         );
+        if (result.detectedCountry) {
+          onDetectedCountry?.(result.detectedCountry);
+        }
       } else {
         setLastApiError(
           buildApiErrorRecord(
@@ -86,6 +90,7 @@ export default function useSyncStatusPolling({
       }
     };
   }, [
+    onDetectedCountry,
     setBlockSyncHeight,
     setBlockSyncTargetHeight,
     setBlockSyncUpdatedAt,

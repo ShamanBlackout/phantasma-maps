@@ -1,4 +1,5 @@
 import { fmtSharePct, fmtTokenAmount } from "../lib/format";
+import { useI18n } from "../i18n/I18nContext";
 
 export default function MobileInspectSheet({
   activeTokenInfo,
@@ -8,6 +9,7 @@ export default function MobileInspectSheet({
   setIsMobileInspectOpen,
   setIsTransfersModalOpen,
 }) {
+  const { t } = useI18n();
   return (
     <div
       className="mobile-inspect-sheet"
@@ -16,20 +18,20 @@ export default function MobileInspectSheet({
       aria-labelledby="mobile-inspect-heading"
     >
       <div className="mobile-inspect-head">
-        <strong id="mobile-inspect-heading">
+        <strong id="mobile-inspect-heading" translate="no">
           {resolvedSelectedNode.label}
         </strong>
         <button
           type="button"
-          aria-label="Close mobile inspect panel"
+          aria-label={t("selected.mobileInspectCloseAria")}
           onClick={() => setIsMobileInspectOpen(false)}
         >
-          Close
+          {t("common.close")}
         </button>
       </div>
-      <p>{resolvedSelectedNode.shortAddr}</p>
+      <p translate="no">{resolvedSelectedNode.shortAddr}</p>
       <p>
-        Share:{" "}
+        {t("selected.share")}:{" "}
         {fmtSharePct(
           resolvedSelectedNode.value,
           currentSupplyBase,
@@ -37,8 +39,10 @@ export default function MobileInspectSheet({
         )}
       </p>
       <p>
-        Amount: {fmtTokenAmount(resolvedSelectedNode.value)}{" "}
-        {activeTokenInfo.name}
+        {t("selected.amount")}:{" "}
+        <span translate="no">
+          {fmtTokenAmount(resolvedSelectedNode.value)} {activeTokenInfo.name}
+        </span>
       </p>
       <div className="mobile-inspect-actions">
         <button
@@ -47,7 +51,7 @@ export default function MobileInspectSheet({
             handleShowNodeConnections(resolvedSelectedNode.id)
           }
         >
-          Show Connections
+          {t("selected.showConnections")}
         </button>
         <button
           type="button"
@@ -56,7 +60,7 @@ export default function MobileInspectSheet({
             setIsMobileInspectOpen(false);
           }}
         >
-          Transactions
+          {t("selected.transactions")}
         </button>
       </div>
     </div>

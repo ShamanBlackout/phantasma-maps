@@ -1,3 +1,5 @@
+import { useI18n } from "../i18n/I18nContext";
+
 export default function TourPanel({
   currentOnboardingStep,
   isOnboardingFirstStep,
@@ -7,6 +9,7 @@ export default function TourPanel({
   setIsOnboardingVisible,
   setOnboardingTutorialStep,
 }) {
+  const { t } = useI18n();
   return (
     <div
       className="tour-panel"
@@ -15,11 +18,13 @@ export default function TourPanel({
       aria-labelledby="tour-heading"
     >
       <p className="onboarding-eyebrow">
-        Guided Tour · Step {onboardingTutorialStepIndex + 1} of{" "}
-        {onboardingTutorialStepCount}
+        {t("onboarding.guidedTourStep", {
+          current: onboardingTutorialStepIndex + 1,
+          total: onboardingTutorialStepCount,
+        })}
       </p>
       <h3 id="tour-heading" className="tour-panel-title">
-        {currentOnboardingStep?.title || "Quick Start"}
+        {currentOnboardingStep?.title || t("onboarding.quickStart")}
       </h3>
       <p className="tour-panel-detail">
         {currentOnboardingStep?.detail || ""}
@@ -46,14 +51,14 @@ export default function TourPanel({
           }
           disabled={isOnboardingFirstStep}
         >
-          Previous
+          {t("onboarding.previous")}
         </button>
         <button
           type="button"
           className="onboarding-tutorial-btn"
           onClick={() => setIsOnboardingVisible(false)}
         >
-          Skip
+          {t("onboarding.skip")}
         </button>
         <button
           type="button"
@@ -68,7 +73,7 @@ export default function TourPanel({
             );
           }}
         >
-          {isOnboardingLastStep ? "Finish" : "Next"}
+          {isOnboardingLastStep ? t("onboarding.finish") : t("onboarding.next")}
         </button>
       </div>
     </div>

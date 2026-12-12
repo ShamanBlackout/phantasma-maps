@@ -1,8 +1,11 @@
+import { useI18n } from "../i18n/I18nContext";
+
 export default function WelcomeDialog({
   handleReplayTutorial,
   setIsOnboardingVisible,
   setUserSkillLevel,
 }) {
+  const { t } = useI18n();
   return (
     <div
       className="onboarding-overlay"
@@ -11,16 +14,15 @@ export default function WelcomeDialog({
       aria-labelledby="welcome-heading"
     >
       <div className="onboarding-card onboarding-card-minimal">
-        <p className="onboarding-eyebrow">Phantasma Maps</p>
-        <h3 id="welcome-heading" className="onboarding-title">
-          Welcome to the wallet graph
-        </h3>
-        <p className="onboarding-intro">
-          Explore token holders, spot concentration, and trace wallet
-          relationships in a live interactive map.
+        <p className="onboarding-eyebrow" translate="no">
+          {t("onboarding.brand")}
         </p>
+        <h3 id="welcome-heading" className="onboarding-title">
+          {t("onboarding.welcomeTitle")}
+        </h3>
+        <p className="onboarding-intro">{t("onboarding.welcomeIntro")}</p>
         <div className="skill-selection">
-          <p className="skill-prompt">What's your experience level?</p>
+          <p className="skill-prompt">{t("onboarding.skillPrompt")}</p>
           <button
             type="button"
             className="skill-button beginner-btn"
@@ -31,8 +33,10 @@ export default function WelcomeDialog({
             <span className="skill-button-icon" aria-hidden="true">
               ◎
             </span>
-            <span className="skill-button-label">I'm New Here</span>
-            <span className="skill-description">Show me the basics</span>
+            <span className="skill-button-label">{t("onboarding.newHere")}</span>
+            <span className="skill-description">
+              {t("onboarding.newHereDesc")}
+            </span>
           </button>
           <button
             type="button"
@@ -45,8 +49,12 @@ export default function WelcomeDialog({
             <span className="skill-button-icon" aria-hidden="true">
               ↗
             </span>
-            <span className="skill-button-label">I Know My Way Around</span>
-            <span className="skill-description">Skip to the app</span>
+            <span className="skill-button-label">
+              {t("onboarding.knowWay")}
+            </span>
+            <span className="skill-description">
+              {t("onboarding.knowWayDesc")}
+            </span>
           </button>
         </div>
       </div>

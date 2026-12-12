@@ -1,27 +1,28 @@
 import React, { useLayoutEffect, useRef } from "react";
+import { useI18n } from "../i18n/I18nContext";
 
 const EVENT_KIND_OPTIONS = [
-  { value: "all", label: "All" },
-  { value: "transfer", label: "Transfer" },
-  { value: "mint", label: "Mint" },
-  { value: "burn", label: "Burn" },
-  { value: "gas_fee", label: "Gas Fee" },
+  { value: "all", labelKey: "transactions.typeAll" },
+  { value: "transfer", labelKey: "transactions.typeTransfer" },
+  { value: "mint", labelKey: "transactions.typeMint" },
+  { value: "burn", labelKey: "transactions.typeBurn" },
+  { value: "gas_fee", labelKey: "transactions.typeGasFee" },
 ];
 
-function formatEventKindBadge(eventKind) {
+function formatEventKindBadge(eventKind, t) {
   const kind = String(eventKind || "transfer")
     .trim()
     .toLowerCase();
   if (kind === "gas_fee") {
-    return { label: "Gas Fee", className: "is-gas-fee" };
+    return { label: t("transactions.typeGasFee"), className: "is-gas-fee" };
   }
   if (kind === "mint") {
-    return { label: "Mint", className: "is-mint" };
+    return { label: t("transactions.typeMint"), className: "is-mint" };
   }
   if (kind === "burn") {
-    return { label: "Burn", className: "is-burn" };
+    return { label: t("transactions.typeBurn"), className: "is-burn" };
   }
-  return { label: "Transfer", className: "is-transfer" };
+  return { label: t("transactions.typeTransfer"), className: "is-transfer" };
 }
 
 function TransactionsModal({
@@ -90,6 +91,7 @@ function TransactionsModal({
   transactionPage,
   totalTransactionCount,
 }) {
+  const { t } = useI18n();
   const backdropRef = useRef(null);
 
   useLayoutEffect(() => {
@@ -133,35 +135,39 @@ function TransactionsModal({
   if (hasDirFilter) {
     activeFilterChips.push({
       key: "dir",
-      label: `Dir: ${transactionDirFilter}`,
+      label: t("transactions.chipDir", { dir: transactionDirFilter }),
       onClear: () => setTransactionDirFilter("all"),
     });
   }
   if (transactionEventKindFilter && transactionEventKindFilter !== "all") {
     activeFilterChips.push({
       key: "eventKind",
-      label: `Type: ${formatEventKindBadge(transactionEventKindFilter).label}`,
+      label: t("transactions.chipType", {
+        label: formatEventKindBadge(transactionEventKindFilter, t).label,
+      }),
       onClear: () => setTransactionEventKindFilter?.("all"),
     });
   }
   if (transactionIncludeGasFees && transactionEventKindFilter === "all") {
     activeFilterChips.push({
       key: "includeGasFees",
-      label: "Including Gas Fees",
+      label: t("transactions.chipIncludingGas"),
       onClear: () => setTransactionIncludeGasFees?.(false),
     });
   }
   if (hasCounterpartyFilter) {
     activeFilterChips.push({
       key: "counterparty",
-      label: `Counterparty: ${transactionCounterpartyFilter}`,
+      label: t("transactions.chipCounterparty", {
+        value: transactionCounterpartyFilter,
+      }),
       onClear: () => setTransactionCounterpartyFilter(""),
     });
   }
   if (hasTimeFilter) {
     activeFilterChips.push({
       key: "time",
-      label: "Time range active",
+      label: t("transactions.chipTimeActive"),
       onClear: () => {
         setTransactionStartTime("");
         setTransactionEndTime("");
@@ -171,7 +177,7 @@ function TransactionsModal({
   if (hasAmountFilter) {
     activeFilterChips.push({
       key: "amount",
-      label: "Amount range active",
+      label: t("transactions.chipAmountActive"),
       onClear: () => {
         setTransactionMinAmount("");
         setTransactionMaxAmount("");
@@ -181,7 +187,7 @@ function TransactionsModal({
   if (hasUsdFilter) {
     activeFilterChips.push({
       key: "usd",
-      label: "USD range active",
+      label: t("transactions.chipUsdActive"),
       onClear: () => {
         setTransactionMinUsd("");
         setTransactionMaxUsd("");
@@ -204,12 +210,16 @@ function TransactionsModal({
           <div className="transfers-modal-head-top">
             <div className="transfers-modal-head-info">
               <div className="transfers-modal-kicker">
-                Wallet Transfer Ledger
+                {t("transactions.kicker")}
               </div>
               <div className="transfers-modal-head-title-row">
-                <h3 className="transfers-modal-title">All Transactions</h3>
+                <h3 className="transfers-modal-title">
+                  {t("transactions.title")}
+                </h3>
                 <p className="transfers-modal-subtitle">
-                  Wallet: {selectedNode.shortAddr}
+                  {t("transactions.walletLabel", {
+                    addr: selectedNode.shortAddr,
+                  })}
                 </p>
               </div>
               {setTransactionEventKindFilter || setTransactionIncludeGasFees ? (
@@ -218,7 +228,7 @@ function TransactionsModal({
                     <div
                       className="transactions-type-pills"
                       role="group"
-                      aria-label="Filter by event type"
+                      aria-label={t("transactions.filterByEventAria")}
                     >
                       {EVENT_KIND_OPTIONS.map((option) => (
                         <button
@@ -228,9 +238,11 @@ function TransactionsModal({
                           onClick={() =>
                             setTransactionEventKindFilter(option.value)
                           }
-                          aria-pressed={transactionEventKindFilter === option.value}
+                          aria-pressed={
+                            transactionEventKindFilter === option.value
+                          }
                         >
-                          {option.label}
+                          {t(option.labelKey)}
                         </button>
                       ))}
                     </div>
@@ -249,18 +261,18 @@ function TransactionsModal({
                         transactionIncludeGasFees ||
                           transactionEventKindFilter === "gas_fee",
                       )}
-                      title="Include or exclude KCAL validator gas-fee burns"
+                      title={t("transactions.gasToggleTitle")}
                     >
                       {transactionIncludeGasFees
-                        ? "Gas Fees: Shown"
-                        : "Include Gas Fees"}
+                        ? t("transactions.gasFeesShown")
+                        : t("transactions.includeGasFees")}
                     </button>
                   ) : null}
                 </div>
               ) : null}
               {isSelectedNodeTransactionsLoading ? (
                 <span className="transfers-modal-status transfers-modal-status-loading">
-                  Loading from API…
+                  {t("transactions.loadingFromApi")}
                 </span>
               ) : null}
               {selectedNodeApiTransactionsError ? (
@@ -285,11 +297,13 @@ function TransactionsModal({
                   disabled={isExportDisabled}
                   title={
                     isSelectedNodeTransactionsLoading
-                      ? "Available once transactions finish loading"
+                      ? t("transactions.exportLoadingTitle")
                       : undefined
                   }
                 >
-                  {isTransactionsExporting ? "Exporting..." : "Export"}
+                  {isTransactionsExporting
+                    ? t("transactions.exporting")
+                    : t("transactions.exportBtn")}
                 </button>
                 {isExportMenuOpen && (
                   <div className="transactions-export-menu">
@@ -299,7 +313,7 @@ function TransactionsModal({
                       onClick={() => exportTransactions("json")}
                       disabled={isExportDisabled}
                     >
-                      Export JSON
+                      {t("transactions.exportJson")}
                     </button>
                     <button
                       type="button"
@@ -307,7 +321,7 @@ function TransactionsModal({
                       onClick={() => exportTransactions("excel")}
                       disabled={isExportDisabled}
                     >
-                      Export Excel
+                      {t("transactions.exportExcel")}
                     </button>
                   </div>
                 )}
@@ -317,13 +331,13 @@ function TransactionsModal({
                 className="transactions-reset-all"
                 onClick={resetAllTransactionFilters}
               >
-                Reset All Filters
+                {t("transactions.resetAllFilters")}
               </button>
               <button
                 type="button"
                 className="transfers-modal-close"
                 onClick={closeTransfersModal}
-                aria-label="Close transfers modal"
+                aria-label={t("transactions.closeModalAria")}
               >
                 ×
               </button>
@@ -339,7 +353,7 @@ function TransactionsModal({
                   type="button"
                   className="transactions-active-filter-chip"
                   onClick={chip.onClear}
-                  title="Click to clear filter"
+                  title={t("transactions.clearFilterTitle")}
                 >
                   {chip.label} ×
                 </button>
@@ -352,7 +366,7 @@ function TransactionsModal({
                 <tr>
                   <th className="transactions-th-filterable" ref={dirFilterRef}>
                     <div className="transactions-th-content">
-                      <span>Dir</span>
+                      <span>{t("transactions.colDir")}</span>
                       <button
                         type="button"
                         className={`transactions-th-filter-btn ${activeTransactionFilter === "dir" ? "is-active" : ""} ${hasDirFilter ? "has-value" : ""}`}
@@ -361,8 +375,8 @@ function TransactionsModal({
                             current === "dir" ? null : "dir",
                           )
                         }
-                        aria-label="Filter direction column"
-                        title="Filter direction"
+                        aria-label={t("transactions.filterDirAria")}
+                        title={t("transactions.filterDirTitle")}
                       >
                         <svg viewBox="0 0 16 16" aria-hidden="true">
                           <path
@@ -379,21 +393,21 @@ function TransactionsModal({
                           className={`transactions-filter-chip ${transactionDirFilter === "all" ? "is-active" : ""}`}
                           onClick={() => setTransactionDirFilter("all")}
                         >
-                          All
+                          {t("transactions.typeAll")}
                         </button>
                         <button
                           type="button"
                           className={`transactions-filter-chip ${transactionDirFilter === "from" ? "is-active" : ""}`}
                           onClick={() => setTransactionDirFilter("from")}
                         >
-                          From
+                          {t("transactions.dirFrom")}
                         </button>
                         <button
                           type="button"
                           className={`transactions-filter-chip ${transactionDirFilter === "to" ? "is-active" : ""}`}
                           onClick={() => setTransactionDirFilter("to")}
                         >
-                          To
+                          {t("transactions.dirTo")}
                         </button>
                       </div>
                     )}
@@ -403,7 +417,7 @@ function TransactionsModal({
                     ref={counterpartyFilterRef}
                   >
                     <div className="transactions-th-content">
-                      <span>Counterparty</span>
+                      <span>{t("transactions.colCounterparty")}</span>
                       <button
                         type="button"
                         className={`transactions-th-filter-btn ${activeTransactionFilter === "counterparty" ? "is-active" : ""} ${hasCounterpartyFilter ? "has-value" : ""}`}
@@ -412,8 +426,8 @@ function TransactionsModal({
                             current === "counterparty" ? null : "counterparty",
                           )
                         }
-                        aria-label="Filter counterparty column"
-                        title="Filter counterparty"
+                        aria-label={t("transactions.filterCounterpartyAria")}
+                        title={t("transactions.filterCounterpartyTitle")}
                       >
                         <svg viewBox="0 0 16 16" aria-hidden="true">
                           <path
@@ -426,7 +440,7 @@ function TransactionsModal({
                     {activeTransactionFilter === "counterparty" && (
                       <div className="transactions-th-popover transactions-th-popover-counterparty">
                         <label className="transactions-filter-field">
-                          <span>Address or Name</span>
+                          <span>{t("transactions.addressOrName")}</span>
                           <input
                             type="text"
                             value={transactionCounterpartyFilter}
@@ -435,7 +449,7 @@ function TransactionsModal({
                                 event.target.value,
                               )
                             }
-                            placeholder="Search by address or name"
+                            placeholder={t("transactions.counterpartyPlaceholder")}
                           />
                         </label>
                         <button
@@ -443,7 +457,7 @@ function TransactionsModal({
                           className="transactions-filter-reset"
                           onClick={() => setTransactionCounterpartyFilter("")}
                         >
-                          Clear
+                          {t("common.clear")}
                         </button>
                       </div>
                     )}
@@ -453,13 +467,23 @@ function TransactionsModal({
                     ref={timeFilterRef}
                   >
                     <div className="transactions-th-content">
-                      <span>Time</span>
+                      <span>{t("transactions.colTime")}</span>
                       <button
                         type="button"
                         className={`transactions-th-sort-btn ${transactionSortBy === "time" ? "is-active" : ""}`}
                         onClick={() => handleTransactionSortToggle("time")}
-                        aria-label={`Sort time ${transactionSortBy === "time" && transactionSortDirection === "asc" ? "descending" : "ascending"}`}
-                        title={`Sort time ${transactionSortBy === "time" && transactionSortDirection === "asc" ? "descending" : "ascending"}`}
+                        aria-label={
+                          transactionSortBy === "time" &&
+                          transactionSortDirection === "asc"
+                            ? t("transactions.sortTimeDesc")
+                            : t("transactions.sortTimeAsc")
+                        }
+                        title={
+                          transactionSortBy === "time" &&
+                          transactionSortDirection === "asc"
+                            ? t("transactions.sortTimeDesc")
+                            : t("transactions.sortTimeAsc")
+                        }
                       >
                         {transactionSortBy === "time"
                           ? transactionSortDirection === "asc"
@@ -475,8 +499,8 @@ function TransactionsModal({
                             current === "time" ? null : "time",
                           )
                         }
-                        aria-label="Filter time column"
-                        title="Filter time"
+                        aria-label={t("transactions.filterTimeAria")}
+                        title={t("transactions.filterTimeTitle")}
                       >
                         <svg viewBox="0 0 16 16" aria-hidden="true">
                           <path
@@ -489,7 +513,7 @@ function TransactionsModal({
                     {activeTransactionFilter === "time" && (
                       <div className="transactions-th-popover">
                         <label className="transactions-filter-field">
-                          <span>Begin Time (UTC)</span>
+                          <span>{t("transactions.beginTimeUtc")}</span>
                           <input
                             type="datetime-local"
                             value={transactionStartTime}
@@ -499,7 +523,7 @@ function TransactionsModal({
                           />
                         </label>
                         <label className="transactions-filter-field">
-                          <span>End Time (UTC)</span>
+                          <span>{t("transactions.endTimeUtc")}</span>
                           <input
                             type="datetime-local"
                             value={transactionEndTime}
@@ -516,24 +540,34 @@ function TransactionsModal({
                             setTransactionEndTime("");
                           }}
                         >
-                          Reset Time
+                          {t("transactions.resetTime")}
                         </button>
                       </div>
                     )}
                   </th>
-                  <th>Token</th>
+                  <th>{t("transactions.colToken")}</th>
                   <th
                     className="transactions-th-filterable"
                     ref={amountFilterRef}
                   >
                     <div className="transactions-th-content">
-                      <span>Amount</span>
+                      <span>{t("transactions.colAmount")}</span>
                       <button
                         type="button"
                         className={`transactions-th-sort-btn ${transactionSortBy === "amount" ? "is-active" : ""}`}
                         onClick={() => handleTransactionSortToggle("amount")}
-                        aria-label={`Sort amount ${transactionSortBy === "amount" && transactionSortDirection === "asc" ? "descending" : "ascending"}`}
-                        title={`Sort amount ${transactionSortBy === "amount" && transactionSortDirection === "asc" ? "descending" : "ascending"}`}
+                        aria-label={
+                          transactionSortBy === "amount" &&
+                          transactionSortDirection === "asc"
+                            ? t("transactions.sortAmountDesc")
+                            : t("transactions.sortAmountAsc")
+                        }
+                        title={
+                          transactionSortBy === "amount" &&
+                          transactionSortDirection === "asc"
+                            ? t("transactions.sortAmountDesc")
+                            : t("transactions.sortAmountAsc")
+                        }
                       >
                         {transactionSortBy === "amount"
                           ? transactionSortDirection === "asc"
@@ -549,8 +583,8 @@ function TransactionsModal({
                             current === "amount" ? null : "amount",
                           )
                         }
-                        aria-label="Filter amount column"
-                        title="Filter amount"
+                        aria-label={t("transactions.filterAmountAria")}
+                        title={t("transactions.filterAmountTitle")}
                       >
                         <svg viewBox="0 0 16 16" aria-hidden="true">
                           <path
@@ -563,7 +597,7 @@ function TransactionsModal({
                     {activeTransactionFilter === "amount" && (
                       <div className="transactions-th-popover transactions-th-popover-amount">
                         <label className="transactions-filter-field transactions-filter-field-amount">
-                          <span>Min Amount</span>
+                          <span>{t("transactions.minAmount")}</span>
                           <input
                             type="number"
                             min="0"
@@ -576,7 +610,7 @@ function TransactionsModal({
                           />
                         </label>
                         <label className="transactions-filter-field transactions-filter-field-amount">
-                          <span>Max Amount</span>
+                          <span>{t("transactions.maxAmount")}</span>
                           <input
                             type="number"
                             min="0"
@@ -585,7 +619,7 @@ function TransactionsModal({
                             onChange={(event) =>
                               setTransactionMaxAmount(event.target.value)
                             }
-                            placeholder="No limit"
+                            placeholder={t("transactions.noLimit")}
                           />
                         </label>
                         <button
@@ -596,14 +630,14 @@ function TransactionsModal({
                             setTransactionMaxAmount("");
                           }}
                         >
-                          Reset Amount
+                          {t("transactions.resetAmount")}
                         </button>
                       </div>
                     )}
                   </th>
                   <th className="transactions-th-filterable" ref={usdFilterRef}>
                     <div className="transactions-th-content">
-                      <span>USD (Now)</span>
+                      <span>{t("transactions.colUsd")}</span>
                       <button
                         type="button"
                         className={`transactions-th-filter-btn ${activeTransactionFilter === "usd" ? "is-active" : ""} ${hasUsdFilter ? "has-value" : ""}`}
@@ -612,8 +646,8 @@ function TransactionsModal({
                             current === "usd" ? null : "usd",
                           )
                         }
-                        aria-label="Filter USD column"
-                        title="Filter USD"
+                        aria-label={t("transactions.filterUsdAria")}
+                        title={t("transactions.filterUsdTitle")}
                       >
                         <svg viewBox="0 0 16 16" aria-hidden="true">
                           <path
@@ -626,7 +660,7 @@ function TransactionsModal({
                     {activeTransactionFilter === "usd" && (
                       <div className="transactions-th-popover transactions-th-popover-amount">
                         <label className="transactions-filter-field transactions-filter-field-amount">
-                          <span>Min USD</span>
+                          <span>{t("transactions.minUsd")}</span>
                           <input
                             type="number"
                             min="0"
@@ -639,7 +673,7 @@ function TransactionsModal({
                           />
                         </label>
                         <label className="transactions-filter-field transactions-filter-field-amount">
-                          <span>Max USD</span>
+                          <span>{t("transactions.maxUsd")}</span>
                           <input
                             type="number"
                             min="0"
@@ -648,7 +682,7 @@ function TransactionsModal({
                             onChange={(event) =>
                               setTransactionMaxUsd(event.target.value)
                             }
-                            placeholder="No limit"
+                            placeholder={t("transactions.noLimit")}
                           />
                         </label>
                         <button
@@ -659,20 +693,29 @@ function TransactionsModal({
                             setTransactionMaxUsd("");
                           }}
                         >
-                          Reset USD
+                          {t("transactions.resetUsd")}
                         </button>
                       </div>
                     )}
                   </th>
-                  <th>Tx Hash</th>
+                  <th>{t("transactions.colTxHash")}</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredTransactions.length ? (
                   pagedTransactions.map((transfer, rowIndex) => {
-                    const kindBadge = formatEventKindBadge(transfer.eventKind);
+                    const kindBadge = formatEventKindBadge(
+                      transfer.eventKind,
+                      t,
+                    );
                     const targetCounterparty =
                       transfer.counterpartAddress || transfer.counterpartAddr;
+                    const localizedDirection =
+                      transfer.direction === "From"
+                        ? t("transactions.dirFrom")
+                        : transfer.direction === "To"
+                          ? t("transactions.dirTo")
+                          : transfer.direction;
                     return (
                       <tr
                         key={transfer.id}
@@ -680,11 +723,11 @@ function TransactionsModal({
                         style={{ "--tx-row-index": Math.min(rowIndex, 10) }}
                       >
                         <td
-                          data-label="Dir"
+                          data-label={t("transactions.colDir")}
                           className={`transfer-dir ${transfer.direction === "From" ? "from" : "to"}`}
                         >
                           <span className="transfer-dir-wrap">
-                            <span>{transfer.direction}</span>
+                            <span>{localizedDirection}</span>
                             <span
                               className={`transfer-kind-badge ${kindBadge.className}`}
                             >
@@ -692,9 +735,12 @@ function TransactionsModal({
                             </span>
                           </span>
                         </td>
-                        <td data-label="Counterparty">
+                        <td data-label={t("transactions.colCounterparty")}>
                           <div className="transfer-counterparty-row">
-                            <div className="transfer-counterparty">
+                            <div
+                              className="transfer-counterparty"
+                              translate="no"
+                            >
                               {transfer.counterpartLabel}
                             </div>
                             {nodeById.has(targetCounterparty) && (
@@ -711,8 +757,8 @@ function TransactionsModal({
                                     setSelectedNode(targetNode);
                                   }
                                 }}
-                                aria-label="Focus this node on the map"
-                                title="Focus this node on the map"
+                                aria-label={t("transactions.focusNodeAria")}
+                                title={t("transactions.focusNodeTitle")}
                               >
                                 ⊙
                               </button>
@@ -723,39 +769,47 @@ function TransactionsModal({
                               onClick={() =>
                                 handleCopyAddress(targetCounterparty)
                               }
-                              aria-label="Copy counterpart address"
-                              title="Copy counterpart address"
+                              aria-label={t("transactions.copyCounterpartAria")}
+                              title={t("transactions.copyCounterpartTitle")}
                             >
                               {copiedAddress === targetCounterparty
-                                ? "Copied"
-                                : "Copy"}
+                                ? t("common.copied")
+                                : t("common.copy")}
                             </button>
                             <a
                               className="transfer-action"
                               href={`${explorerBase}${encodeURIComponent(targetCounterparty)}`}
                               target="_blank"
                               rel="noreferrer noopener"
-                              aria-label="Open address on Phantasma Explorer"
-                              title="Open address on Phantasma Explorer"
+                              aria-label={t("common.openAddressExplorer")}
+                              title={t("common.openAddressExplorer")}
                             >
                               ↗
                             </a>
                           </div>
                         </td>
-                        <td data-label="Time">{transfer.timeUtc}</td>
-                        <td data-label="Token">{transfer.token}</td>
-                        <td data-label="Amount">
-                          {fmtTokenAmount(transfer.amount)}
+                        <td data-label={t("transactions.colTime")} translate="no">
+                          {transfer.timeUtc}
                         </td>
-                        <td data-label="USD (Now)">
-                          {fmtUsdAmount(transfer.usd)}
+                        <td data-label={t("transactions.colToken")} translate="no">
+                          {transfer.token}
                         </td>
-                        <td data-label="Tx Hash">
+                        <td data-label={t("transactions.colAmount")}>
+                          <span translate="no">
+                            {fmtTokenAmount(transfer.amount)}
+                          </span>
+                        </td>
+                        <td data-label={t("transactions.colUsd")}>
+                          <span translate="no">
+                            {fmtUsdAmount(transfer.usd)}
+                          </span>
+                        </td>
+                        <td data-label={t("transactions.colTxHash")}>
                           <div
                             className="transfer-hash-cell"
                             title={transfer.transactionHash}
                           >
-                            <span className="transfer-hash">
+                            <span className="transfer-hash" translate="no">
                               {transfer.transactionHash}
                             </span>
                             <button
@@ -766,20 +820,20 @@ function TransactionsModal({
                                   transfer.transactionHash,
                                 )
                               }
-                              aria-label="Copy transaction hash"
-                              title="Copy transaction hash"
+                              aria-label={t("transactions.copyTxHashAria")}
+                              title={t("transactions.copyTxHashTitle")}
                             >
                               {copiedTxHash === transfer.transactionHash
-                                ? "Copied"
-                                : "Copy"}
+                                ? t("common.copied")
+                                : t("common.copy")}
                             </button>
                             <a
                               className="transfer-action"
                               href={`${txExplorerBase}${encodeURIComponent(transfer.transactionHash)}`}
                               target="_blank"
                               rel="noreferrer noopener"
-                              aria-label="Open transaction on Phantasma Explorer"
-                              title="Open transaction on Phantasma Explorer"
+                              aria-label={t("common.openTxExplorer")}
+                              title={t("common.openTxExplorer")}
                             >
                               ↗
                             </a>
@@ -815,13 +869,8 @@ function TransactionsModal({
                             opacity="0.3"
                           />
                         </svg>
-                        <strong>
-                          No transactions match the current filters.
-                        </strong>
-                        <span>
-                          Try adjusting your filters or resetting to see all
-                          transactions.
-                        </span>
+                        <strong>{t("transactions.emptyTitle")}</strong>
+                        <span>{t("transactions.emptyHint")}</span>
                       </div>
                     </td>
                   </tr>
@@ -838,12 +887,14 @@ function TransactionsModal({
               onClick={() => setTransactionPage((p) => Math.max(0, p - 1))}
               disabled={transactionPage === 0}
             >
-              ‹ Prev
+              {t("transactions.prevPage")}
             </button>
             <span className="transfers-pagination-info">
-              Page {transactionPage + 1} of {transactionPageCount}
-              {" · "}
-              {totalTransactionCount.toLocaleString()} total
+              {t("transactions.pageInfo", {
+                page: transactionPage + 1,
+                pages: transactionPageCount,
+                total: totalTransactionCount.toLocaleString(),
+              })}
             </span>
             <button
               type="button"
@@ -855,7 +906,7 @@ function TransactionsModal({
               }
               disabled={transactionPage >= transactionPageCount - 1}
             >
-              Next ›
+              {t("transactions.nextPage")}
             </button>
           </div>
         )}

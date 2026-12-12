@@ -1,8 +1,15 @@
+import { useI18n } from "../i18n/I18nContext";
+
 export default function DiagnosticsPopout({
   diagnosticsDetails,
   diagnosticsPopoutRef,
   setIsDiagnosticsOpen,
 }) {
+  const { t } = useI18n();
+  const syncLagLabel = Number.isFinite(diagnosticsDetails.syncLag)
+    ? t("common.blocksCount", { count: diagnosticsDetails.syncLag })
+    : t("common.waiting");
+
   return (
     <div
       ref={diagnosticsPopoutRef}
@@ -12,41 +19,58 @@ export default function DiagnosticsPopout({
       aria-labelledby="diagnostics-heading"
     >
       <div className="app-shell-popout-head">
-        <strong id="diagnostics-heading">Data Diagnostics</strong>
+        <strong id="diagnostics-heading">
+          {t("popouts.diagnosticsHeading")}
+        </strong>
         <button
           type="button"
-          aria-label="Close diagnostics"
+          aria-label={t("popouts.closeDiagnosticsAria")}
           onClick={() => setIsDiagnosticsOpen(false)}
         >
-          Close
+          {t("common.close")}
         </button>
       </div>
       <div className="app-shell-diagnostics-list">
-        <p>API health: {diagnosticsDetails.apiHealth}</p>
-        <p>Source: {diagnosticsDetails.source}</p>
+        <p>{t("popouts.apiHealth", { val: diagnosticsDetails.apiHealth })}</p>
+        <p>{t("popouts.source", { val: diagnosticsDetails.source })}</p>
+        <p>{t("popouts.syncLag", { val: syncLagLabel })}</p>
+        <p>{t("popouts.mapStatus", { val: diagnosticsDetails.mapStatus })}</p>
         <p>
-          Sync lag:{" "}
-          {Number.isFinite(diagnosticsDetails.syncLag)
-            ? `${diagnosticsDetails.syncLag} blocks`
-            : "Waiting"}
-        </p>
-        <p>Map status: {diagnosticsDetails.mapStatus}</p>
-        <p>
-          Last API error source: {diagnosticsDetails.lastApiErrorSource}
-        </p>
-        <p>Last API error code: {diagnosticsDetails.lastApiErrorCode}</p>
-        <p>
-          Last API error status: {diagnosticsDetails.lastApiErrorStatus}
+          {t("popouts.lastErrSource", {
+            val: diagnosticsDetails.lastApiErrorSource,
+          })}
         </p>
         <p>
-          Last API requestId: {diagnosticsDetails.lastApiErrorRequestId}
+          {t("popouts.lastErrCode", {
+            val: diagnosticsDetails.lastApiErrorCode,
+          })}
         </p>
         <p>
-          Last API error message: {diagnosticsDetails.lastApiErrorMessage}
+          {t("popouts.lastErrStatus", {
+            val: diagnosticsDetails.lastApiErrorStatus,
+          })}
         </p>
-        <p>Last API error at: {diagnosticsDetails.lastApiErrorAt}</p>
-        <p>Indexer update: {diagnosticsDetails.indexerUpdated}</p>
-        <p>Market update: {diagnosticsDetails.marketUpdated}</p>
+        <p>
+          {t("popouts.lastErrReqId", {
+            val: diagnosticsDetails.lastApiErrorRequestId,
+          })}
+        </p>
+        <p>
+          {t("popouts.lastErrMsg", {
+            val: diagnosticsDetails.lastApiErrorMessage,
+          })}
+        </p>
+        <p>
+          {t("popouts.lastErrAt", { val: diagnosticsDetails.lastApiErrorAt })}
+        </p>
+        <p>
+          {t("popouts.indexerUpdate", {
+            val: diagnosticsDetails.indexerUpdated,
+          })}
+        </p>
+        <p>
+          {t("popouts.marketUpdate", { val: diagnosticsDetails.marketUpdated })}
+        </p>
       </div>
     </div>
   );

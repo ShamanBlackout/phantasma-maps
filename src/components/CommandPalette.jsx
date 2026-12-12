@@ -1,3 +1,5 @@
+import { useI18n } from "../i18n/I18nContext";
+
 export default function CommandPalette({
   commandPaletteHeadingLabel,
   commandPaletteQuery,
@@ -6,6 +8,7 @@ export default function CommandPalette({
   setCommandPaletteQuery,
   setIsCommandPaletteOpen,
 }) {
+  const { t } = useI18n();
   return (
     <div
       className="command-palette-overlay"
@@ -26,10 +29,14 @@ export default function CommandPalette({
           value={commandPaletteQuery}
           onChange={(event) => setCommandPaletteQuery(event.target.value)}
           placeholder={
-            isMobileViewport ? "Search actions" : "Type a command"
+            isMobileViewport
+              ? t("command.searchMobile")
+              : t("command.searchDesktop")
           }
           aria-label={
-            isMobileViewport ? "Search actions" : "Search commands"
+            isMobileViewport
+              ? t("command.searchAriaMobile")
+              : t("command.searchAriaDesktop")
           }
           autoFocus
         />
@@ -40,7 +47,7 @@ export default function CommandPalette({
               type="button"
               title={
                 !isMobileViewport && action.shortcut
-                  ? `Shortcut: ${action.shortcut}`
+                  ? t("command.shortcutPrefix", { shortcut: action.shortcut })
                   : undefined
               }
               onClick={() => {

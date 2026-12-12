@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { SKIN_METADATA } from "../theme/holderPalettes";
+import { useI18n } from "../i18n/I18nContext";
 
 export default function Header({
   onSearch,
@@ -37,6 +38,7 @@ export default function Header({
   tutorialHighlightTarget,
   isMobileViewport = false,
 }) {
+  const { locale, setLocale, supportedLocales, t } = useI18n();
   const themeOptions = [
     { value: "dark", label: SKIN_METADATA.dark.label },
     { value: "kcal-red", label: SKIN_METADATA["kcal-red"].label },
@@ -294,7 +296,7 @@ export default function Header({
     ? hasBlockSyncTargetHeight
       ? `${Number(blockSyncHeight).toLocaleString()}/${Number(blockSyncTargetHeight).toLocaleString()}`
       : Number(blockSyncHeight).toLocaleString()
-    : "Syncing...";
+    : t("header.syncing");
   const edgeDraftValue = Number(draftEdgeLimit);
   const nodeDraftValue = Number(draftNodeLimit);
   const isEdgeWarningVisible = edgeDraftValue > defaultGraphEdgeLimit;
@@ -338,14 +340,15 @@ export default function Header({
             src={`${import.meta.env.BASE_URL}phantasmaMaps-192.png`}
             alt="PhantasmaMaps logo"
           />
-          <span className="header-logo-text">
+          <span className="header-logo-text" translate="no">
             Phantasma<span className="header-logo-accent">Maps</span>
           </span>
         </div>
         <div className="header-context">
-          <span className="header-context-eyebrow">Wallet Graph Explorer</span>
+          <span className="header-context-eyebrow">{t("header.eyebrow")}</span>
           <span className="header-context-title">
-            {tokenDisplayName} distribution map
+            <span translate="no">{tokenDisplayName}</span>{" "}
+            {t("header.tokenDistributionMap", { symbol: "" }).trim()}
           </span>
         </div>
       </div>
@@ -369,7 +372,7 @@ export default function Header({
             id="header-search-input"
             className="header-search-input"
             type="text"
-            placeholder="Search address or holder name…"
+            placeholder={t("header.searchPlaceholder")}
             value={input}
             onFocus={() => setIsSearchFocused(true)}
             onChange={(e) => {
@@ -395,7 +398,7 @@ export default function Header({
               {matchingSuggestions.length > 0 ? (
                 <>
                   <div className="header-search-suggestions-label">
-                    Matching Holders
+                    {t("header.matchingHolders")}
                   </div>
                   {matchingSuggestions.map((node) => (
                     <button
@@ -417,7 +420,10 @@ export default function Header({
                       }}
                     >
                       <span>{node.label || node.shortAddr}</span>
-                      <span className="header-search-suggestion-meta">
+                      <span
+                        className="header-search-suggestion-meta"
+                        translate="no"
+                      >
                         {node.shortAddr}
                       </span>
                     </button>
@@ -428,7 +434,7 @@ export default function Header({
                   {topHolderSuggestion ? (
                     <>
                       <div className="header-search-suggestions-label">
-                        Quick Jump
+                        {t("header.quickJump")}
                       </div>
                       <button
                         type="button"
@@ -450,12 +456,16 @@ export default function Header({
                         }}
                       >
                         <span>
-                          Inspect #1 Holder (
-                          {topHolderSuggestion.label ||
-                            topHolderSuggestion.shortAddr}
-                          )
+                          {t("header.inspectTopHolder", {
+                            name:
+                              topHolderSuggestion.label ||
+                              topHolderSuggestion.shortAddr,
+                          })}
                         </span>
-                        <span className="header-search-suggestion-meta">
+                        <span
+                          className="header-search-suggestion-meta"
+                          translate="no"
+                        >
                           {topHolderSuggestion.shortAddr}
                         </span>
                       </button>
@@ -464,7 +474,7 @@ export default function Header({
                   {visibleRecentSearches.length > 0 ? (
                     <>
                       <div className="header-search-suggestions-label">
-                        Recent Searches
+                        {t("header.recentSearches")}
                       </div>
                       {visibleRecentSearches.map((recent) => (
                         <button
@@ -481,9 +491,9 @@ export default function Header({
                             onSearch(recent);
                           }}
                         >
-                          <span>{recent}</span>
+                          <span translate="no">{recent}</span>
                           <span className="header-search-suggestion-meta">
-                            Recent
+                            {t("header.recentSearches")}
                           </span>
                         </button>
                       ))}
@@ -498,6 +508,7 @@ export default function Header({
               type="button"
               className="header-search-clear"
               onClick={handleClear}
+              aria-label={t("header.clearSearch")}
             >
               ✕
             </button>
@@ -510,7 +521,7 @@ export default function Header({
           <button
             type="submit"
             className="header-search-btn"
-            aria-label="Submit search"
+            aria-label={t("header.submitSearch")}
           >
             <span className="header-search-btn-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" role="presentation">
@@ -520,7 +531,9 @@ export default function Header({
                 />
               </svg>
             </span>
-            <span className="header-search-btn-label">Search</span>
+            <span className="header-search-btn-label">
+              {t("header.searchLabel")}
+            </span>
           </button>
           {isMobileViewport ? (
             <button
@@ -530,8 +543,8 @@ export default function Header({
                 setIsMobileSearchOpen(false);
                 setIsSearchFocused(false);
               }}
-              aria-label="Close search"
-              title="Close search"
+              aria-label={t("header.closeSearch")}
+              title={t("header.closeSearch")}
             >
               ✕
             </button>
@@ -545,8 +558,8 @@ export default function Header({
             type="button"
             className={`header-mobile-search-toggle ${tutorialHighlightTarget === "search" ? "tutorial-highlight" : ""}`}
             onClick={() => setIsMobileSearchOpen(true)}
-            aria-label="Search"
-            title="Search address or holder"
+            aria-label={t("header.searchLabel")}
+            title={t("header.searchPlaceholder")}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -559,9 +572,9 @@ export default function Header({
         {isGraphMaxModeEnabled ? (
           <span
             className="header-settings-badge"
-            title="Rendering the full selected token graph"
+            title={t("header.maxActiveTitle")}
           >
-            Max Active
+            {t("header.maxActive")}
           </span>
         ) : null}
         <button
@@ -569,9 +582,9 @@ export default function Header({
           ref={settingsTriggerRef}
           className={`header-settings-trigger ${isSettingsOpen ? "is-active" : ""} ${tutorialHighlightTarget === "settings" ? "tutorial-highlight" : ""}`}
           onClick={() => setIsSettingsOpen((current) => !current)}
-          aria-label="Open graph settings"
+          aria-label={t("header.openSettings")}
           aria-expanded={isSettingsOpen}
-          title="Graph settings"
+          title={t("header.settingsTitle")}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -588,27 +601,31 @@ export default function Header({
           >
             <div className="header-settings-popout-head">
               <div className="header-settings-popout-title">
-                <strong>Display &amp; Map Settings</strong>
-                <span>Manage view controls and graph rendering density.</span>
+                <strong>{t("header.settingsHeading")}</strong>
+                <span>{t("header.settingsSubtitle")}</span>
               </div>
               <button
                 type="button"
                 className="header-settings-close"
                 onClick={() => setIsSettingsOpen(false)}
-                aria-label="Close graph settings"
-                title="Close settings"
+                aria-label={t("header.closeSettings")}
+                title={t("header.closeSettingsTitle")}
               >
                 ×
               </button>
             </div>
             <div className="header-settings-section">
-              <strong className="header-settings-section-title">Display</strong>
+              <strong className="header-settings-section-title">
+                {t("header.displaySection")}
+              </strong>
               <div className="header-settings-display-grid">
                 <label
                   className="header-theme"
-                  title="Change overall accent color"
+                  title={t("header.themeTitle")}
                 >
-                  <span className="header-theme-label">Theme</span>
+                  <span className="header-theme-label">
+                    {t("header.themeLabel")}
+                  </span>
                   <select
                     className="header-theme-select"
                     value={colorTheme}
@@ -623,62 +640,107 @@ export default function Header({
                     ))}
                   </select>
                 </label>
-                <label className="header-theme" title="Change spacing density">
-                  <span className="header-theme-label">Density</span>
+                <label
+                  className="header-theme"
+                  title={t("header.densityTitle")}
+                >
+                  <span className="header-theme-label">
+                    {t("header.densityLabel")}
+                  </span>
                   <select
                     className="header-theme-select"
                     value={densityMode || "comfortable"}
                     onChange={(e) => onDensityModeChange?.(e.target.value)}
                   >
-                    <option value="comfortable">Comfortable</option>
-                    <option value="compact">Compact</option>
+                    <option value="comfortable">
+                      {t("header.densityComfortable")}
+                    </option>
+                    <option value="compact">
+                      {t("header.densityCompact")}
+                    </option>
                   </select>
                 </label>
                 <label
                   className="header-theme"
-                  title="Reduce visual noise by collapsing secondary UI"
+                  title={t("header.focusModeTitle")}
                 >
-                  <span className="header-theme-label">Focus Mode</span>
+                  <span className="header-theme-label">
+                    {t("header.focusModeLabel")}
+                  </span>
                   <button
                     type="button"
                     className={`header-focus-toggle ${isFocusMode ? "is-active" : ""}`}
                     onClick={() => onFocusModeChange?.(!isFocusMode)}
                     aria-pressed={isFocusMode}
-                    title="Collapse secondary UI for distraction-free graph analysis"
+                    title={t("header.focusModeBtnTitle")}
                   >
-                    {isFocusMode ? "Enabled" : "Disabled"}
+                    {isFocusMode ? t("header.enabled") : t("header.disabled")}
                   </button>
                 </label>
                 <label
                   className="header-theme"
-                  title="Tune graph simulation performance"
+                  title={t("header.physicsTitle")}
                 >
-                  <span className="header-theme-label">Physics</span>
+                  <span className="header-theme-label">
+                    {t("header.physicsLabel")}
+                  </span>
                   <select
                     className="header-theme-select"
                     value={physicsMode || "balanced"}
                     onChange={(e) => onPhysicsModeChange?.(e.target.value)}
-                    aria-label="Physics"
+                    aria-label={t("header.physicsLabel")}
                   >
-                    <option value="fast">Fast</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="detailed">Detailed</option>
+                    <option value="fast">{t("header.physicsFast")}</option>
+                    <option value="balanced">
+                      {t("header.physicsBalanced")}
+                    </option>
+                    <option value="detailed">
+                      {t("header.physicsDetailed")}
+                    </option>
                   </select>
                 </label>
                 <label
                   className="header-theme"
-                  title="Control how many node labels render on the graph"
+                  title={t("header.labelDensityTitle")}
                 >
-                  <span className="header-theme-label">Labels</span>
+                  <span className="header-theme-label">
+                    {t("header.labelDensityLabel")}
+                  </span>
                   <select
                     className="header-theme-select"
                     value={labelDensityMode || "balanced"}
                     onChange={(e) => onLabelDensityModeChange?.(e.target.value)}
-                    aria-label="Labels"
+                    aria-label={t("header.labelDensityLabel")}
                   >
-                    <option value="minimal">Minimal</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="detailed">Detailed</option>
+                    <option value="minimal">
+                      {t("header.labelDensityMinimal")}
+                    </option>
+                    <option value="balanced">
+                      {t("header.labelDensityNormal")}
+                    </option>
+                    <option value="detailed">
+                      {t("header.labelDensityRich")}
+                    </option>
+                  </select>
+                </label>
+                <label
+                  className="header-theme"
+                  title={t("header.languageTitle")}
+                >
+                  <span className="header-theme-label">
+                    {t("header.languageLabel")}
+                  </span>
+                  <select
+                    className="header-theme-select"
+                    value={locale}
+                    onChange={(e) => setLocale(e.target.value)}
+                    aria-label={t("header.languageLabel")}
+                  >
+                    {supportedLocales.map((option) => (
+                      <option key={option.code} value={option.code}>
+                        {option.nativeLabel}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>
@@ -718,10 +780,10 @@ export default function Header({
             </div>
             <div className="header-settings-section header-settings-help-section">
               <strong className="header-settings-section-title">
-                Guided Tour
+                {t("header.tutorialSection")}
               </strong>
               <span className="header-settings-help-copy">
-                Replay the interactive walkthrough of features and controls.
+                {t("header.tutorialCopy")}
               </span>
               <button
                 type="button"
@@ -731,18 +793,18 @@ export default function Header({
                   setIsSettingsOpen(false);
                 }}
               >
-                Replay Tutorial
+                {t("header.replayTutorial")}
               </button>
             </div>
             <div className="header-settings-stats" aria-live="polite">
               <div className="header-settings-stat">
-                <span>Rendering nodes</span>
+                <span>{t("header.renderedNodes")}</span>
                 <strong>
                   {Number(renderedNodeCount || 0).toLocaleString()}
                 </strong>
               </div>
               <div className="header-settings-stat">
-                <span>Rendering edges</span>
+                <span>{t("header.renderedEdges")}</span>
                 <strong>
                   {Number(renderedEdgeCount || 0).toLocaleString()}
                 </strong>
@@ -754,34 +816,32 @@ export default function Header({
                 className={`header-settings-advanced-toggle ${isAdvancedSettingsOpen ? "is-open" : ""}`}
                 onClick={() => setIsAdvancedSettingsOpen((current) => !current)}
                 aria-expanded={isAdvancedSettingsOpen}
-                title="Show or hide graph-density and max-mode controls"
+                title={t("header.showAdvanced")}
               >
                 {isAdvancedSettingsOpen
-                  ? "Hide Advanced Graph Controls"
-                  : "Show Advanced Graph Controls"}
+                  ? t("header.hideAdvanced")
+                  : t("header.showAdvanced")}
               </button>
             </div>
             {isAdvancedSettingsOpen ? (
               <>
                 <div className="header-settings-max-mode">
                   <div className="header-settings-max-copy">
-                    <strong>Max graph</strong>
-                    <span>
-                      {isConnectionsView
-                        ? `Current graph max: ${Number(availableNodeCount || 0).toLocaleString()} wallets and ${Number(availableEdgeCount || 0).toLocaleString()} connections.`
-                        : `Overall max: ${Number(availableNodeCount || 0).toLocaleString()} wallets and ${Number(availableEdgeCount || 0).toLocaleString()} connections.`}
-                    </span>
+                    <strong>{t("header.useMaxTitle")}</strong>
+                    <span>{t("header.useMaxCopy")}</span>
                   </div>
                   <button
                     type="button"
                     onClick={handleSettingsUseMax}
                     disabled={isGraphMaxModeEnabled || !canUseMaxGraph}
                   >
-                    {isGraphMaxModeEnabled ? "Max Enabled" : "Use Max"}
+                    {isGraphMaxModeEnabled
+                      ? t("header.maxEnabledButton")
+                      : t("header.useMaxButton")}
                   </button>
                 </div>
                 <label className="header-settings-field">
-                  <span>Visible connections</span>
+                  <span>{t("header.maxEdgeLabel")}</span>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -794,16 +854,20 @@ export default function Header({
                     }
                   />
                   <small>
-                    Default: {defaultGraphEdgeLimit.toLocaleString()}
+                    {t("header.maxEdgeHint", {
+                      value: defaultGraphEdgeLimit.toLocaleString(),
+                    })}
                   </small>
                   {isEdgeWarningVisible ? (
                     <p className="header-settings-warning">
-                      Anything over the default may cause performance issues.
+                      {t("header.maxEdgeWarning", {
+                        limit: defaultGraphEdgeLimit.toLocaleString(),
+                      })}
                     </p>
                   ) : null}
                 </label>
                 <label className="header-settings-field">
-                  <span>Visible wallets</span>
+                  <span>{t("header.maxNodeLabel")}</span>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -816,24 +880,28 @@ export default function Header({
                     }
                   />
                   <small>
-                    Default: {defaultGraphNodeLimit.toLocaleString()}
+                    {t("header.maxNodeHint", {
+                      value: defaultGraphNodeLimit.toLocaleString(),
+                    })}
                   </small>
                   {isNodeWarningVisible ? (
                     <p className="header-settings-warning">
-                      Anything over the default may cause performance issues.
+                      {t("header.maxNodeWarning", {
+                        limit: defaultGraphNodeLimit.toLocaleString(),
+                      })}
                     </p>
                   ) : null}
                 </label>
                 <div className="header-settings-actions">
                   <button type="button" onClick={handleSettingsReset}>
-                    Reset Defaults
+                    {t("header.resetDefaults")}
                   </button>
                   <button
                     type="button"
                     onClick={handleSettingsSubmit}
                     disabled={!isSettingsFormValid}
                   >
-                    Apply
+                    {t("header.applyGraphSettings")}
                   </button>
                 </div>
               </>
@@ -845,37 +913,41 @@ export default function Header({
       <div className="header-meta">
         <div
           className="header-sync"
-          title="API health, chain status, and market price"
+          title={t("header.chainTitle")}
         >
           <div className="header-status-metrics">
             <span
               className="header-status-chip header-status-chip-chain"
-              title="Active chain network currently indexed by the app"
+              title={t("header.chainTitle")}
             >
               <span className="header-chain-dot" />
-              <span className="header-status-chip-label">Chain</span>
-              <strong className="header-status-chip-value">
+              <span className="header-status-chip-label">
+                {t("header.chainLabel")}
+              </span>
+              <strong className="header-status-chip-value" translate="no">
                 Phantasma Gen3
               </strong>
             </span>
             <span
               className="header-status-chip header-status-chip-block"
-              title="Indexer block progress compared with latest observed chain head"
+              title={t("header.blockSyncDefaultTitle")}
             >
-              <span className="header-status-chip-label">Block Sync</span>
-              <strong className="header-status-chip-value">
+              <span className="header-status-chip-label">
+                {t("header.blockSyncLabel")}
+              </span>
+              <strong className="header-status-chip-value" translate="no">
                 {blockSyncLabel}
               </strong>
             </span>
             <span
               className="header-status-chip header-status-chip-market"
-              title="Latest token market quote and 24h movement"
+              title={t("header.tokenPriceTitle")}
             >
-              <span className="header-status-chip-label">
+              <span className="header-status-chip-label" translate="no">
                 {tokenDisplayName}
               </span>
-              <strong className="header-status-chip-value">
-                {hasPrice ? formatCompactUsdPrice(tokenInfo.price) : "N/A"}
+              <strong className="header-status-chip-value" translate="no">
+                {hasPrice ? formatCompactUsdPrice(tokenInfo.price) : t("common.na")}
               </strong>
               {hasPrice && hasPriceChange ? (
                 <span

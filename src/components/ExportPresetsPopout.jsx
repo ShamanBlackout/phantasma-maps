@@ -1,3 +1,5 @@
+import { useI18n } from "../i18n/I18nContext";
+
 export default function ExportPresetsPopout({
   exportFilteredTransactionsPreset,
   exportPresetsPopoutRef,
@@ -6,6 +8,7 @@ export default function ExportPresetsPopout({
   exportVisibleGraphPreset,
   setIsExportPresetsOpen,
 }) {
+  const { t } = useI18n();
   return (
     <div
       ref={exportPresetsPopoutRef}
@@ -15,27 +18,29 @@ export default function ExportPresetsPopout({
       aria-labelledby="export-presets-heading"
     >
       <div className="app-shell-popout-head">
-        <strong id="export-presets-heading">Export Presets</strong>
+        <strong id="export-presets-heading">
+          {t("popouts.exportPresetsHeading")}
+        </strong>
         <button
           type="button"
-          aria-label="Close export presets"
+          aria-label={t("popouts.closeExportPresetsAria")}
           onClick={() => setIsExportPresetsOpen(false)}
         >
-          Close
+          {t("common.close")}
         </button>
       </div>
       <div className="app-shell-export-actions">
         <button type="button" onClick={exportSnapshotCardPreset}>
-          Share Snapshot Card (PNG)
+          {t("popouts.shareSnapshotPng")}
         </button>
         <button type="button" onClick={exportVisibleGraphPreset}>
-          Visible Graph JSON
+          {t("popouts.visibleGraphJson")}
         </button>
         <button type="button" onClick={exportTopHoldersPreset}>
-          Top Holders CSV
+          {t("popouts.topHoldersCsv")}
         </button>
         <button type="button" onClick={exportFilteredTransactionsPreset}>
-          Filtered Transactions CSV
+          {t("popouts.filteredTxCsv")}
         </button>
       </div>
     </div>

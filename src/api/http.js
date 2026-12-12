@@ -133,6 +133,17 @@ export async function fetchJsonWithTimeout(
         return lastResult;
       }
 
+      const detectedCountryRaw = response.headers?.get?.("x-detected-country");
+      const detectedCountryClean = String(detectedCountryRaw || "")
+        .trim()
+        .toUpperCase();
+      const detectedCountry =
+        /^[A-Z]{2}$/.test(detectedCountryClean) &&
+        detectedCountryClean !== "XX" &&
+        detectedCountryClean !== "T1"
+          ? detectedCountryClean
+          : null;
+
       return {
         ok: true,
         status: response.status,
@@ -142,6 +153,7 @@ export async function fetchJsonWithTimeout(
         requestId: normalized.requestId,
         meta: normalized.meta,
         retryAfterMs: retryAfterFromHeader,
+        detectedCountry,
       };
     } catch {
       const shouldRetry = attempt < maxRetries;

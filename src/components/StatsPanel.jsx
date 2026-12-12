@@ -6,6 +6,8 @@ import { formatCompactNumber, formatCompactPercent } from "../lib/format";
 import { buildSaturnSwapUrl } from "../lib/saturnLinks";
 import { SATURN_SWAP_BASE_URL } from "../config/appConfig";
 import { MAP_LENS_META, MAP_LENS_MODES } from "../graph/lensOverlays";
+import { useI18n } from "../i18n/I18nContext";
+import { resolveLensBucketLabel, resolveLensMetaText } from "../i18n/lensLabels";
 import InvestigationsCard from "./InvestigationsCard";
 import TokenIcon from "./TokenIcon";
 
@@ -161,6 +163,7 @@ export default function StatsPanel({
   analyticsFlowsSummary = null,
   onOpenAnalyticsTab,
 }) {
+  const { t } = useI18n();
   const holderPalette = getHolderPalette(colorTheme);
   const allHolders = Array.isArray(summaryHolders) ? summaryHolders : holders;
   const walletsTracked = Number.isFinite(tokenInfo?.globalHolderCount)
@@ -188,7 +191,7 @@ export default function StatsPanel({
   };
   function formatCompactUsdPrice(value) {
     const numericValue = Number(value);
-    if (!Number.isFinite(numericValue)) return "N/A";
+    if (!Number.isFinite(numericValue)) return t("common.na");
 
     const absoluteValue = Math.abs(numericValue);
     if (absoluteValue >= 1) {
@@ -268,7 +271,7 @@ export default function StatsPanel({
     counts[key] = (counts[key] || 0) + 1;
     return counts;
   }, {});
-  const orderedLegendItems =
+  const rawLegendItems =
     Array.isArray(lensOverlay?.buckets) && lensOverlay.buckets.length
       ? lensOverlay.buckets
       : LEGEND_ORDER.map((key) => ({
@@ -277,8 +280,22 @@ export default function StatsPanel({
           color: holderPalette[key] || "#74b9ff",
           count: legendCounts[key] || 0,
         }));
-  const activeLensMeta = lensOverlay?.meta || MAP_LENS_META[mapLensMode] || MAP_LENS_META.tier;
   const effectiveLegendLensMode = lensOverlay?.lensMode || mapLensMode || "tier";
+  const orderedLegendItems = rawLegendItems.map((bucket) => ({
+    ...bucket,
+    label: resolveLensBucketLabel(
+      effectiveLegendLensMode,
+      bucket.key,
+      bucket.label,
+      t,
+    ),
+  }));
+  const rawLensMeta = lensOverlay?.meta || MAP_LENS_META[mapLensMode] || MAP_LENS_META.tier;
+  const activeLensMeta = resolveLensMetaText(
+    effectiveLegendLensMode,
+    rawLensMeta,
+    t,
+  );
   const normalizedTokenSearch = tokenSearchQuery.trim().toLowerCase();
   const filteredTokenSymbols = (availableTokens || []).filter((tokenSymbol) =>
     String(tokenSymbol || "")
@@ -369,9 +386,9 @@ export default function StatsPanel({
       <div className="stats-panel-toolbar">
         {!isCollapsed ? (
           <div>
-            <div className="stats-panel-title">Insights</div>
+            <div className="stats-panel-title">{t("stats.insightsTitle")}</div>
             <div className="stats-panel-subtitle">
-              Live distribution, legend scope, and wallet context
+              {t("stats.insightsSubtitle")}
             </div>
           </div>
         ) : null}
@@ -381,9 +398,11 @@ export default function StatsPanel({
           onClick={onToggleCollapse}
           aria-expanded={!isCollapsed}
           aria-label={
-            isCollapsed ? "Expand stats panel" : "Collapse stats panel"
+            isCollapsed ? t("stats.expandStats") : t("stats.collapseStats")
           }
-          title={isCollapsed ? "Expand stats panel" : "Collapse stats panel"}
+          title={
+            isCollapsed ? t("stats.expandStats") : t("stats.collapseStats")
+          }
         >
           <span
             className={`stats-panel-toggle-icon ${isCollapsed ? "is-collapsed" : ""}`}
@@ -422,28 +441,28 @@ export default function StatsPanel({
           <div
             className="stats-card stats-executive-summary"
             style={{ display: isLoading ? "none" : "block" }}
-            title="High-level summary of current graph concentration and visibility"
+            title={t("stats.executiveSummaryTitle")}
           >
             <div className="stats-card-head">
               <div>
                 <div className="stats-card-kicker">
                   {executiveSummary?.isFocusedPath
-                    ? "Focused path snapshot"
-                    : "Executive snapshot"}
+                    ? t("stats.focusedPathSnapshot")
+                    : t("stats.executiveSnapshot")}
                 </div>
                 <div className="stats-card-summary">
                   {executiveSummary?.isFocusedPath
-                    ? "Route-level visibility and concentration across the selected path"
-                    : "Immediate signal quality and concentration metrics"}
+                    ? t("stats.focusedPathSummary")
+                    : t("stats.executiveSummary")}
                 </div>
               </div>
             </div>
             <div className="stats-token-summary-grid">
               <div
                 className="stats-token-summary-card"
-                title="Total wallets currently rendered on the map"
+                title={t("stats.visibleWalletsTitle")}
               >
-                <span>Visible wallets</span>
+                <span>{t("stats.visibleWallets")}</span>
                 <strong>
                   {Number(
                     executiveSummary?.visibleWallets || 0,
@@ -452,9 +471,9 @@ export default function StatsPanel({
               </div>
               <div
                 className="stats-token-summary-card"
-                title="Total visible graph links between rendered wallets"
+                title={t("stats.visibleLinksTitle")}
               >
-                <span>Visible links</span>
+                <span>{t("stats.visibleLinks")}</span>
                 <strong>
                   {Number(
                     executiveSummary?.visibleConnections || 0,
@@ -463,9 +482,9 @@ export default function StatsPanel({
               </div>
               <div
                 className="stats-token-summary-card"
-                title="Largest wallet share of current supply within the visible graph"
+                title={t("stats.topWalletShareTitle")}
               >
-                <span>Top wallet share</span>
+                <span>{t("stats.topWalletShare")}</span>
                 <strong>
                   {Number(executiveSummary?.topWalletShare || 0).toFixed(2)}%
                 </strong>
@@ -473,9 +492,9 @@ export default function StatsPanel({
             </div>
             <div
               className="stats-token-row"
-              title="Share of current supply held by the top ten visible wallets"
+              title={t("stats.topConcentrationTitle")}
             >
-              <span className="stats-label">Top concentration (Top 10)</span>
+              <span className="stats-label">{t("stats.topConcentration")}</span>
               <span className="stats-value stats-value-highlight">
                 {Number(executiveSummary?.concentrationTop10 || 0).toFixed(1)}%
               </span>
@@ -484,17 +503,17 @@ export default function StatsPanel({
               className="stats-token-row"
               title={
                 executiveSummary?.isFocusedPath
-                  ? "Largest wallet currently visible on the selected path"
-                  : "Largest wallet currently visible in this graph context"
+                  ? t("stats.largestPathWalletTitle")
+                  : t("stats.largestVisibleWalletTitle")
               }
             >
               <span className="stats-label">
                 {executiveSummary?.isFocusedPath
-                  ? "Largest path wallet"
-                  : "Largest visible wallet"}
+                  ? t("stats.largestPathWallet")
+                  : t("stats.largestVisibleWallet")}
               </span>
-              <span className="stats-value">
-                {executiveSummary?.topWalletLabel || "N/A"}
+              <span className="stats-value" translate="no">
+                {executiveSummary?.topWalletLabel || t("common.na")}
               </span>
             </div>
           </div>
@@ -505,9 +524,11 @@ export default function StatsPanel({
           >
             <div className="stats-card-head">
               <div>
-                <div className="stats-card-kicker">Token intelligence</div>
+                <div className="stats-card-kicker">
+                  {t("stats.tokenIntelligence")}
+                </div>
                 <div className="stats-card-summary">
-                  Market and supply context for the current graph
+                  {t("stats.tokenIntelligenceSubtitle")}
                 </div>
               </div>
             </div>
@@ -521,18 +542,26 @@ export default function StatsPanel({
                 />
               </div>
               <div className="stats-token-meta">
-                <div className="stats-token-name">{tokenInfo.name}</div>
-                <div className="stats-token-fullname">{tokenInfo.fullName}</div>
+                <div className="stats-token-name" translate="no">
+                  {tokenInfo.name}
+                </div>
+                <div className="stats-token-fullname" translate="no">
+                  {tokenInfo.fullName}
+                </div>
                 {saturnSwapUrl ? (
                   <a
                     className="stats-token-swap-link"
                     href={saturnSwapUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`Swap ${tokenInfo.name} on Saturn Operations (opens in a new tab)`}
-                    title={`Swap ${tokenInfo.name} on Saturn Operations (external site: ops.saturnx.cc)`}
+                    aria-label={t("stats.swapOnSaturnAria", {
+                      symbol: tokenInfo.name,
+                    })}
+                    title={t("stats.swapOnSaturnTitle", {
+                      symbol: tokenInfo.name,
+                    })}
                   >
-                    <span>Swap on Saturn</span>
+                    <span>{t("stats.swapOnSaturn")}</span>
                     <span
                       className="stats-token-swap-link-arrow"
                       aria-hidden="true"
@@ -545,43 +574,47 @@ export default function StatsPanel({
             </div>
             <div className="stats-token-summary-grid">
               <div className="stats-token-summary-card">
-                <span>Wallets tracked</span>
+                <span>{t("stats.walletsTracked")}</span>
                 <strong>{walletsTracked.toLocaleString()}</strong>
               </div>
               <div className="stats-token-summary-card">
-                <span>Supply cap</span>
+                <span>{t("stats.supplyCap")}</span>
                 <strong
                   title={
                     hasMetadataMaxSupply
                       ? maxSupply > 0
                         ? maxSupply.toLocaleString()
-                        : "Uncapped supply"
-                      : "Unavailable"
+                        : t("stats.uncappedSupply")
+                      : t("stats.unavailable")
                   }
                 >
                   {hasMetadataMaxSupply
                     ? maxSupply > 0
                       ? fmt(maxSupply)
                       : "∞"
-                    : "N/A"}
+                    : t("common.na")}
                 </strong>
               </div>
               <div className="stats-token-summary-card">
-                <span>Market state</span>
-                <strong>{hasPrice ? "Live quote" : "No feed"}</strong>
+                <span>{t("stats.marketState")}</span>
+                <strong>
+                  {hasPrice ? t("stats.liveQuote") : t("stats.noFeed")}
+                </strong>
               </div>
             </div>
             <div className="stats-token-select-row">
-              <span className="stats-label">Tracked Token</span>
+              <span className="stats-label">{t("stats.trackedToken")}</span>
               <button
                 type="button"
                 className={`map-selected-show-transfers stats-token-picker-trigger ${isTokenMenuOpen ? "is-open" : ""}`}
                 onClick={handleTokenMenuToggle}
                 aria-haspopup="listbox"
                 aria-expanded={isTokenMenuOpen}
-                aria-label="Open tracked token list"
+                aria-label={t("stats.openTrackedTokens")}
               >
-                <span className="stats-token-picker-label">Tracked Token</span>
+                <span className="stats-token-picker-label">
+                  {t("stats.trackedToken")}
+                </span>
                 <span className="stats-token-picker-value">
                   {selectedTokenSymbol ? (
                     <TokenIcon
@@ -593,7 +626,9 @@ export default function StatsPanel({
                       size={16}
                     />
                   ) : null}
-                  <span>{selectedTokenSymbol || "Select Token"}</span>
+                  <span translate={selectedTokenSymbol ? "no" : undefined}>
+                    {selectedTokenSymbol || t("stats.selectToken")}
+                  </span>
                 </span>
                 <span className="stats-token-picker-caret">▾</span>
               </button>
@@ -604,38 +639,42 @@ export default function StatsPanel({
               </div>
             ) : null}
             <div className="stats-token-row">
-              <span className="stats-label">Chain</span>
-              <span className="stats-value">{tokenInfo.chain}</span>
-            </div>
-            <div className="stats-token-row">
-              <span className="stats-label">Current Supply</span>
-              <span
-                className="stats-value"
-                title={totalSupply > 0 ? totalSupply.toLocaleString() : "N/A"}
-              >
-                {totalSupply > 0 ? fmt(totalSupply) : "N/A"}
+              <span className="stats-label">{t("stats.chain")}</span>
+              <span className="stats-value" translate="no">
+                {tokenInfo.chain}
               </span>
             </div>
             <div className="stats-token-row">
-              <span className="stats-label">Price</span>
-              <span className="stats-value">
-                {hasPrice ? formatCompactUsdPrice(tokenInfo.price) : "N/A"}
+              <span className="stats-label">{t("stats.currentSupply")}</span>
+              <span
+                className="stats-value"
+                title={
+                  totalSupply > 0 ? totalSupply.toLocaleString() : t("common.na")
+                }
+              >
+                {totalSupply > 0 ? fmt(totalSupply) : t("common.na")}
+              </span>
+            </div>
+            <div className="stats-token-row">
+              <span className="stats-label">{t("stats.price")}</span>
+              <span className="stats-value" translate="no">
+                {hasPrice ? formatCompactUsdPrice(tokenInfo.price) : t("common.na")}
               </span>
             </div>
             {onOpenAnalyticsTab ? (
               <div
                 className="stats-analytics-quick-pills"
                 role="group"
-                aria-label="Token analytics shortcuts"
+                aria-label={t("stats.analyticsShortcutsAria")}
               >
                 <button
                   type="button"
                   className="stats-analytics-pill"
                   onClick={() => onOpenAnalyticsTab("health")}
-                  title="Open Token Health analytics (Nakamoto, HHI, Issuance, Dormancy, Velocity)"
+                  title={t("stats.tokenHealthTitle")}
                 >
                   <span className="stats-analytics-pill-kicker">
-                    Token Health
+                    {t("stats.tokenHealth")}
                   </span>
                   <strong className="stats-analytics-pill-val">
                     {analyticsHealthSummary?.concentration
@@ -658,24 +697,24 @@ export default function StatsPanel({
                                 analyticsHealthSummary.concentration
                                   .nakamotoCoefficient,
                               ).toLocaleString()
-                            : "N/A"
+                            : t("common.na")
                         } · HHI ${Math.round(analyticsHealthSummary.concentration.hhiIndex).toLocaleString()}`
-                      : "Inspect →"}
+                      : t("stats.inspectArrow")}
                   </strong>
                 </button>
                 <button
                   type="button"
                   className="stats-analytics-pill"
                   onClick={() => onOpenAnalyticsTab("flows")}
-                  title="Open Exchange & Saturn DEX Flow analytics and Whale Alert Feed"
+                  title={t("stats.dexAndFlowsTitle")}
                 >
                   <span className="stats-analytics-pill-kicker">
-                    DEX &amp; Flows
+                    {t("stats.dexAndFlows")}
                   </span>
                   <strong className="stats-analytics-pill-val">
                     {analyticsFlowsSummary?.dex
-                      ? `DEX ${Number(analyticsFlowsSummary.dex.netFlow ?? 0) >= 0 ? "+" : ""}${fmt(Number(analyticsFlowsSummary.dex.netFlow ?? 0))} · ${(analyticsFlowsSummary.whaleTransfers || []).length} alerts`
-                      : "Inspect →"}
+                      ? `DEX ${Number(analyticsFlowsSummary.dex.netFlow ?? 0) >= 0 ? "+" : ""}${fmt(Number(analyticsFlowsSummary.dex.netFlow ?? 0))} · ${t("stats.alertsCount", { count: (analyticsFlowsSummary.whaleTransfers || []).length })}`
+                      : t("stats.inspectArrow")}
                   </strong>
                 </button>
               </div>
@@ -685,13 +724,13 @@ export default function StatsPanel({
           <div
             className="stats-card stats-analytics-card"
             style={{ display: isLoading ? "none" : "block" }}
-            title="Largest holder balance changes over time"
+            title={t("stats.topMoversTitle")}
           >
             <div className="stats-card-head">
               <div>
-                <div className="stats-card-kicker">Top movers</div>
+                <div className="stats-card-kicker">{t("stats.topMovers")}</div>
                 <div className="stats-card-summary">
-                  Addresses with the biggest balance changes
+                  {t("stats.topMoversSubtitle")}
                 </div>
               </div>
             </div>
@@ -704,7 +743,7 @@ export default function StatsPanel({
                     key={horizon}
                     className={`stats-tab ${topMoversHorizon === horizon ? "is-active" : ""}`}
                     onClick={() => onTopMoversHorizonChange?.(horizon)}
-                    title={`View top movers from last ${horizon}`}
+                    title={t("stats.topMoversHorizonTitle", { horizon })}
                   >
                     {horizon}
                   </button>
@@ -716,29 +755,31 @@ export default function StatsPanel({
                 <button
                   className={`stats-mode-btn ${topMoversMode === "net" ? "is-active" : ""}`}
                   onClick={() => onTopMoversModeChange?.("net")}
-                  title="Show all movements (net change)"
+                  title={t("stats.netTitle")}
                 >
-                  Net
+                  {t("stats.net")}
                 </button>
                 <button
                   className={`stats-mode-btn ${topMoversMode === "inflows" ? "is-active" : ""}`}
                   onClick={() => onTopMoversModeChange?.("inflows")}
-                  title="Show incoming tokens only"
+                  title={t("stats.inflowsTitle")}
                 >
-                  ↓ In
+                  {t("stats.inflows")}
                 </button>
                 <button
                   className={`stats-mode-btn ${topMoversMode === "outflows" ? "is-active" : ""}`}
                   onClick={() => onTopMoversModeChange?.("outflows")}
-                  title="Show outgoing tokens only"
+                  title={t("stats.outflowsTitle")}
                 >
-                  ↑ Out
+                  {t("stats.outflows")}
                 </button>
               </div>
             </div>
 
             {topMoversLoading ? (
-              <div className="stats-analytics-empty">Loading top movers...</div>
+              <div className="stats-analytics-empty">
+                {t("stats.loadingTopMovers")}
+              </div>
             ) : resolvedTopMovers.length ? (
               <div className="holders-list stats-top-movers-list">
                 {resolvedTopMovers.map((mover, index) => {
@@ -765,7 +806,7 @@ export default function StatsPanel({
                       <div className="stats-mover-left">
                         <span className="holder-rank">#{index + 1}</span>
                         <div className="stats-addr-col">
-                          <span className="holder-addr" title={moverAddress}>
+                          <span className="holder-addr" title={moverAddress} translate="no">
                             {identity.customAlias
                               ? identity.customAlias
                               : shortenAddress(mover?.address)}
@@ -787,7 +828,10 @@ export default function StatsPanel({
                         {/* Mini Sparkline - Proportional bar to show relative magnitude */}
                         <div
                           className="stats-mini-sparkline"
-                          title={`Changed from ${fmt(previousBalance)} to ${fmt(latestBalance)}`}
+                          title={t("stats.changedFromTo", {
+                            prev: fmt(previousBalance),
+                            next: fmt(latestBalance),
+                          })}
                         >
                           <div
                             className={`sparkline-bar ${deltaBalance > 0 ? "is-positive" : deltaBalance < 0 ? "is-negative" : "is-neutral"}`}
@@ -814,9 +858,14 @@ export default function StatsPanel({
                         {/* Delta Amount & Percentage */}
                         <div
                           className={`stats-delta-stack ${deltaBalance > 0 ? "stats-analytics-delta is-positive" : deltaBalance < 0 ? "stats-analytics-delta is-negative" : "stats-analytics-delta is-neutral"}`}
-                          title={`Previous: ${fmt(previousBalance)} · Current: ${fmt(latestBalance)}${
+                          title={`${t("stats.previousCurrent", {
+                            prev: fmt(previousBalance),
+                            next: fmt(latestBalance),
+                          })}${
                             Number.isFinite(Number(mover?.deltaPct))
-                              ? ` · Exact change: ${Number(mover.deltaPct) > 0 ? "+" : ""}${Number(mover.deltaPct).toFixed(2)}%`
+                              ? t("stats.exactChange", {
+                                  pct: `${Number(mover.deltaPct) > 0 ? "+" : ""}${Number(mover.deltaPct).toFixed(2)}`,
+                                })
                               : ""
                           }`}
                         >
@@ -824,7 +873,9 @@ export default function StatsPanel({
                             {compactDelta}
                           </span>
                           {mover.isNewHolder ? (
-                            <span className="stats-mover-new-tag">New</span>
+                            <span className="stats-mover-new-tag">
+                              {t("stats.newTag")}
+                            </span>
                           ) : (
                             <span className="stats-delta-pct">
                               {deltaPctLabel}
@@ -839,9 +890,9 @@ export default function StatsPanel({
                           <button
                             className="stats-action-btn stats-action-connections"
                             onClick={() => handleTopMoverClick(moverAddress)}
-                            title="Open connections view for this address"
+                            title={t("stats.openConnectionsTitle")}
                           >
-                            Connect
+                            {t("stats.connect")}
                           </button>
                           <button
                             className="stats-action-btn stats-action-copy-link"
@@ -850,9 +901,9 @@ export default function StatsPanel({
                               navigator.clipboard.writeText(url);
                               onCopyAddress?.(moverAddress);
                             }}
-                            title="Copy shareable link for this mover"
+                            title={t("stats.copyShareLinkTitle")}
                           >
-                            Copy
+                            {t("common.copy")}
                           </button>
                         </div>
                       </div>
@@ -862,7 +913,7 @@ export default function StatsPanel({
               </div>
             ) : (
               <div className="stats-analytics-empty">
-                No top movers available yet for this token.
+                {t("stats.noTopMovers")}
               </div>
             )}
           </div>
@@ -871,12 +922,14 @@ export default function StatsPanel({
             <div className="stats-card stats-clear-connections-card">
               <div className="stats-card-head">
                 <div>
-                  <div className="stats-card-kicker">Connection focus</div>
+                  <div className="stats-card-kicker">
+                    {t("stats.connectionFocus")}
+                  </div>
                   <div className="stats-card-summary">
-                    The graph is focused on a selected wallet's network
+                    {t("stats.connectionFocusSummary")}
                   </div>
                 </div>
-                <span className="stats-card-badge">Focused</span>
+                <span className="stats-card-badge">{t("stats.focused")}</span>
               </div>
               {hasMinimumConnectionBalance ? (
                 <button
@@ -884,7 +937,7 @@ export default function StatsPanel({
                   className="stats-connection-cta-button"
                   onClick={() => onRefreshConnections?.()}
                 >
-                  Reset Minimum Filter
+                  {t("stats.resetMinimumFilter")}
                 </button>
               ) : null}
               <button
@@ -892,7 +945,7 @@ export default function StatsPanel({
                 className="stats-clear-connections-button"
                 onClick={() => onClearConnections?.()}
               >
-                Clear Connections
+                {t("stats.clearConnections")}
               </button>
             </div>
           ) : null}
@@ -901,13 +954,15 @@ export default function StatsPanel({
             <div
               className="stats-card stats-watchlist-card"
               role="region"
-              aria-label="My Watchlist"
+              aria-label={t("stats.myWatchlistRegionAria")}
             >
               <div className="stats-card-head">
                 <div>
-                  <div className="stats-card-kicker">My watchlist</div>
+                  <div className="stats-card-kicker">
+                    {t("stats.myWatchlist")}
+                  </div>
                   <div className="stats-card-summary">
-                    Starred wallets tracked across sessions
+                    {t("stats.watchlistSubtitle")}
                   </div>
                 </div>
                 <span className="stats-card-badge">{watchlist.length}</span>
@@ -937,12 +992,14 @@ export default function StatsPanel({
                             onJumpToWalletAddress?.(entry.address);
                           }
                         }}
-                        title={`Inspect ${entry.address}`}
+                        title={t("stats.inspectTargetTitle", {
+                          address: entry.address,
+                        })}
                       >
-                        <span className="stats-watchlist-name">
+                        <span className="stats-watchlist-name" translate="no">
                           ★ {displayName}
                         </span>
-                        <span className="stats-watchlist-meta">
+                        <span className="stats-watchlist-meta" translate="no">
                           {liveNode
                             ? `${fmt(currentValue)} ${tokenInfo.name}${
                                 Math.abs(deltaSinceAdded) >= 0.01
@@ -956,8 +1013,10 @@ export default function StatsPanel({
                         type="button"
                         className="stats-watchlist-remove"
                         onClick={() => onRemoveWatchlist?.(entry.address)}
-                        aria-label={`Remove ${displayName} from watchlist`}
-                        title="Remove from watchlist"
+                        aria-label={t("stats.removeWatchlistAria", {
+                          name: displayName,
+                        })}
+                        title={t("stats.removeWatchlistTitle")}
                       >
                         ✕
                       </button>
@@ -980,10 +1039,9 @@ export default function StatsPanel({
             <div className="stats-card stats-recovery-card">
               <div className="stats-card-head">
                 <div>
-                  <div className="stats-card-kicker">Recovery</div>
+                  <div className="stats-card-kicker">{t("stats.recovery")}</div>
                   <div className="stats-card-summary">
-                    Data source reported an error. Retry the current graph or
-                    switch token context.
+                    {t("stats.recoverySummary")}
                   </div>
                 </div>
               </div>
@@ -996,7 +1054,7 @@ export default function StatsPanel({
                   className="map-selected-show-transfers"
                   onClick={() => onRetryMapLoad?.()}
                 >
-                  Retry Graph Load
+                  {t("stats.retryGraphLoad")}
                 </button>
               </div>
             </div>
@@ -1018,7 +1076,7 @@ export default function StatsPanel({
                 <div
                   className="stats-flow-horizon"
                   role="group"
-                  aria-label="Flow horizon"
+                  aria-label={t("stats.flowHorizonAria")}
                 >
                   {FLOW_HORIZON_OPTIONS.map((horizon) => {
                     const isHorizonActive = topMoversHorizon === horizon;
@@ -1041,10 +1099,14 @@ export default function StatsPanel({
               <div
                 className="stats-lens-tabs"
                 role="group"
-                aria-label="Legend color lens"
+                aria-label={t("stats.legendColorLensAria")}
               >
                 {MAP_LENS_MODES.map((lensKey) => {
-                  const lensDef = MAP_LENS_META[lensKey];
+                  const lensDef = resolveLensMetaText(
+                    lensKey,
+                    MAP_LENS_META[lensKey],
+                    t,
+                  );
                   const isLensActive = mapLensMode === lensKey;
                   return (
                     <button
@@ -1056,7 +1118,7 @@ export default function StatsPanel({
                       onClick={() => onMapLensChange(lensKey)}
                       title={
                         isLensDisabled
-                          ? "Lens switching is paused while viewing Trace Paths"
+                          ? t("stats.lensPausedTitle")
                           : lensDef.label
                       }
                     >
@@ -1066,13 +1128,21 @@ export default function StatsPanel({
                 })}
               </div>
             ) : null}
-            <div className="stats-section-title">Legend</div>
+            <div className="stats-section-title">{t("stats.legendTitle")}</div>
             {orderedLegendItems.map(({ key, label, count, color }) => {
               const isActive = activeLegendFilter === key;
               const swatchColor = color || holderPalette[key] || "#74b9ff";
               const toggleTitle = isActive
-                ? "Show all wallets"
-                : `Spotlight ${label.toLowerCase()} wallets on the wallet map`;
+                ? t("stats.showAllWallets")
+                : t("stats.spotlightWalletsTitle", {
+                    label: label.toLowerCase(),
+                  });
+              const countText =
+                count === 1
+                  ? t("stats.walletCount", { count: count.toLocaleString() })
+                  : t("stats.walletCountPlural", {
+                      count: count.toLocaleString(),
+                    });
 
               return (
                 <div
@@ -1094,10 +1164,9 @@ export default function StatsPanel({
                       disabled={!count}
                       title={toggleTitle}
                       aria-pressed={isActive}
-                      aria-label={`${count.toLocaleString()} ${count === 1 ? "wallet" : "wallets"} in ${label.toLowerCase()}`}
+                      aria-label={`${countText} in ${label.toLowerCase()}`}
                     >
-                      {count.toLocaleString()}{" "}
-                      {count === 1 ? "wallet" : "wallets"}
+                      {countText}
                     </button>
                   </div>
                 </div>
@@ -1110,41 +1179,50 @@ export default function StatsPanel({
             <div className="stats-card stats-card-selected stats-node-detail-card">
               <div className="stats-card-head">
                 <div>
-                  <div className="stats-card-kicker">Wallet selected</div>
+                  <div className="stats-card-kicker">
+                    {t("stats.walletSelected")}
+                  </div>
                   <div className="stats-card-summary">
-                    Quick actions for the current holder
+                    {t("stats.walletSelectedSummary")}
                   </div>
                 </div>
                 <span className="stats-card-badge">
-                  {HOLDER_TYPES[selectedNode.type]?.label || selectedNode.type}
+                  {resolveLensBucketLabel(
+                    "tier",
+                    selectedNode.type,
+                    HOLDER_TYPES[selectedNode.type]?.label || selectedNode.type,
+                    t,
+                  )}
                 </span>
               </div>
-              <div className="stats-section-title">Selected</div>
+              <div className="stats-section-title">{t("stats.selected")}</div>
               <div className="stats-node-detail-head">
                 <div>
-                  <div className="stats-node-detail-title">
+                  <div className="stats-node-detail-title" translate="no">
                     {selectedNode.label}
                   </div>
                   <div className="stats-node-detail-addr-row">
-                    <div className="stats-node-detail-addr">
+                    <div className="stats-node-detail-addr" translate="no">
                       {selectedNode.shortAddr}
                     </div>
                     <button
                       type="button"
                       className="stats-node-detail-action"
                       onClick={() => onCopyAddress?.(selectedNode.id)}
-                      aria-label="Copy address"
-                      title="Copy address"
+                      aria-label={t("selected.copyAddress")}
+                      title={t("selected.copyAddress")}
                     >
-                      {copiedAddress === selectedNode.id ? "Copied" : "Copy"}
+                      {copiedAddress === selectedNode.id
+                        ? t("common.copied")
+                        : t("common.copy")}
                     </button>
                     <a
                       className="stats-node-detail-action"
                       href={`https://explorer.phantasma.info/address/${encodeURIComponent(selectedNode.id)}`}
                       target="_blank"
                       rel="noreferrer noopener"
-                      aria-label="Open address on Phantasma Explorer"
-                      title="Open on Phantasma Explorer"
+                      aria-label={t("common.openAddressExplorer")}
+                      title={t("common.openAddressExplorerShort")}
                     >
                       ↗
                     </a>
@@ -1154,44 +1232,49 @@ export default function StatsPanel({
                   type="button"
                   className="stats-node-detail-close"
                   onClick={() => onNodeSelect(null)}
-                  aria-label="Deselect node"
+                  aria-label={t("stats.deselectNode")}
                 >
                   ×
                 </button>
               </div>
               <div className="stats-token-row">
-                <span className="stats-label">Amount</span>
-                <span className="stats-value">
+                <span className="stats-label">{t("stats.amount")}</span>
+                <span className="stats-value" translate="no">
                   {fmt(selectedNode.value)} {tokenInfo.name}
                 </span>
               </div>
               <div className="stats-token-row">
-                <span className="stats-label">Share</span>
+                <span className="stats-label">{t("stats.share")}</span>
                 <span className="stats-value stats-value-highlight">
                   {selectedNodeShare}%
                 </span>
               </div>
               <div className="stats-token-row">
-                <span className="stats-label">Sent Tx</span>
+                <span className="stats-label">{t("stats.sentTx")}</span>
                 <span className="stats-value">
                   {(selectedNode.sentTransactions ?? 0).toLocaleString()}
                 </span>
               </div>
               <div className="stats-token-row">
-                <span className="stats-label">Received Tx</span>
+                <span className="stats-label">{t("stats.receivedTx")}</span>
                 <span className="stats-value">
                   {(selectedNode.receivedTransactions ?? 0).toLocaleString()}
                 </span>
               </div>
               <div className="stats-token-row">
-                <span className="stats-label">Type</span>
+                <span className="stats-label">{t("stats.type")}</span>
                 <span
                   className="stats-value"
                   style={{
                     color: holderPalette[selectedNode.type] || "#74b9ff",
                   }}
                 >
-                  {HOLDER_TYPES[selectedNode.type]?.label}
+                  {resolveLensBucketLabel(
+                    "tier",
+                    selectedNode.type,
+                    HOLDER_TYPES[selectedNode.type]?.label || selectedNode.type,
+                    t,
+                  )}
                 </span>
               </div>
               <div className="selected-node-actions">
@@ -1200,7 +1283,7 @@ export default function StatsPanel({
                   className="map-selected-show-transfers"
                   onClick={() => onOpenTransactions?.()}
                 >
-                  Show All Transactions
+                  {t("stats.showAllTransactions")}
                 </button>
               </div>
             </div>
@@ -1210,7 +1293,7 @@ export default function StatsPanel({
             className="stats-card stats-card-holders"
             style={{ display: isLoading ? "none" : "block" }}
           >
-            <div className="stats-section-title">Top Holders</div>
+            <div className="stats-section-title">{t("stats.topHolders")}</div>
             <div className="holders-list">
               {sorted.slice(0, 15).map((h, i) => {
                 const holderShare = getHolderSharePct(h);
@@ -1234,7 +1317,7 @@ export default function StatsPanel({
                       }}
                     />
                     <span className="holder-identity">
-                      <span className="holder-addr">
+                      <span className="holder-addr" translate="no">
                         {identity.customAlias || identity.systemLabel || h.shortAddr}
                       </span>
                       {identity.roleShort ? (
@@ -1271,14 +1354,14 @@ export default function StatsPanel({
           >
             <div className="token-picker-modal-head">
               <div>
-                <h3>Select Token</h3>
-                <p>Search and switch tracked tokens</p>
+                <h3>{t("stats.selectTokenTitle")}</h3>
+                <p>{t("stats.selectTokenSubtitle")}</p>
               </div>
               <button
                 type="button"
                 className="token-picker-close"
                 onClick={() => setTokenMenuOpen(false)}
-                aria-label="Close token picker"
+                aria-label={t("stats.closeTokenPicker")}
               >
                 ×
               </button>
@@ -1287,7 +1370,7 @@ export default function StatsPanel({
               {Array.isArray(availableTokens) && availableTokens.length > 1 ? (
                 <div
                   className="token-picker-quick-row"
-                  aria-label="Popular tokens"
+                  aria-label={t("stats.popularTokensAria")}
                 >
                   {availableTokens.slice(0, 5).map((tokenSymbol) => (
                     <button
@@ -1301,7 +1384,7 @@ export default function StatsPanel({
                         hasOnChainIcon={Boolean(tokenIconSet?.has(tokenSymbol))}
                         size={15}
                       />
-                      <span>{tokenSymbol}</span>
+                      <span translate="no">{tokenSymbol}</span>
                     </button>
                   ))}
                 </div>
@@ -1313,8 +1396,8 @@ export default function StatsPanel({
                   type="text"
                   value={tokenSearchQuery}
                   onChange={(event) => setTokenSearchQuery(event.target.value)}
-                  placeholder="Search all tokens"
-                  aria-label="Search tokens"
+                  placeholder={t("stats.searchAllTokensPlaceholder")}
+                  aria-label={t("stats.searchTokensAria")}
                 />
               </div>
               <div className="stats-token-picker-list" role="listbox">
@@ -1336,18 +1419,18 @@ export default function StatsPanel({
                           )}
                           size={20}
                         />
-                        <span>{tokenSymbol}</span>
+                        <span translate="no">{tokenSymbol}</span>
                       </span>
                       {tokenSymbol === selectedTokenSymbol ? (
                         <span className="token-picker-item-selected">
-                          Selected
+                          {t("stats.selected")}
                         </span>
                       ) : null}
                     </button>
                   ))
                 ) : (
                   <div className="stats-token-picker-empty">
-                    No tokens found
+                    {t("stats.noTokensFound")}
                   </div>
                 )}
               </div>

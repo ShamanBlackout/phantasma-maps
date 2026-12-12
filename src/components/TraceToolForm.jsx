@@ -1,5 +1,6 @@
 import { TRACE_PATH_COLOR_PALETTE } from "../config/appConfig";
 import { fmtTokenAmount, formatUtcDateTime } from "../lib/format";
+import { useI18n } from "../i18n/I18nContext";
 
 function compactId(value, head = 6, tail = 4) {
   const text = String(value || "");
@@ -9,8 +10,12 @@ function compactId(value, head = 6, tail = 4) {
 }
 
 function TraceHopList({ hops, pathNumber, tokenSymbol, txExplorerBase }) {
+  const { t } = useI18n();
   return (
-    <ol className="map-trace-hop-list" aria-label={`Path ${pathNumber} hops`}>
+    <ol
+      className="map-trace-hop-list"
+      aria-label={t("trace.pathAria", { num: pathNumber })}
+    >
       {hops.map((hop, hopIndex) => {
         const fromAddress = String(hop?.fromAddress || "");
         const toAddress = String(hop?.toAddress || "");
@@ -19,50 +24,61 @@ function TraceHopList({ hops, pathNumber, tokenSymbol, txExplorerBase }) {
         const transactions = Array.isArray(hop?.transactions)
           ? hop.transactions
           : [];
+        const sentKey =
+          transactionCount === 1 && !isCapped
+            ? "trace.sentTransfer"
+            : "trace.sentTransferPlural";
+        const latestKey =
+          transactions.length === 1
+            ? "trace.latestTransfer"
+            : "trace.latestTransferPlural";
         return (
           <li
             key={`${fromAddress}->${toAddress}-${hopIndex}`}
             className="map-trace-hop"
           >
-            <div className="map-trace-hop-route">
+            <div className="map-trace-hop-route" translate="no">
               <span title={fromAddress}>{compactId(fromAddress)}</span>
               {" → "}
               <span title={toAddress}>{compactId(toAddress)}</span>
             </div>
             <div className="map-trace-hop-stats">
-              {isCapped ? "≥" : ""}
-              {fmtTokenAmount(Number(hop?.totalVolume) || 0)} {tokenSymbol} sent
-              {" · "}
-              {transactionCount.toLocaleString()}
-              {isCapped ? "+" : ""} transfer
-              {transactionCount === 1 && !isCapped ? "" : "s"}
+              {t(sentKey, {
+                prefix: isCapped ? "≥" : "",
+                amount: fmtTokenAmount(Number(hop?.totalVolume) || 0),
+                symbol: tokenSymbol,
+                count: transactionCount.toLocaleString(),
+                plus: isCapped ? "+" : "",
+              })}
             </div>
             {transactions.length ? (
               <details className="map-trace-hop-details">
                 <summary>
-                  Latest {transactions.length.toLocaleString()} transfer
-                  {transactions.length === 1 ? "" : "s"}
+                  {t(latestKey, {
+                    count: transactions.length.toLocaleString(),
+                  })}
                 </summary>
                 <ul>
                   {transactions.map((transaction) => {
                     const txHash = String(transaction?.txHash || "");
                     return (
                       <li key={`${txHash}-${transaction?.eventIndex}`}>
-                        <span>
+                        <span translate="no">
                           {fmtTokenAmount(Number(transaction?.amount) || 0)}{" "}
                           {tokenSymbol}
                         </span>
-                        <span>
+                        <span translate="no">
                           {transaction?.timestamp
                             ? formatUtcDateTime(transaction.timestamp)
-                            : "Time unknown"}
+                            : t("trace.timeUnknown")}
                         </span>
                         {txHash ? (
                           <a
                             href={`${txExplorerBase}${encodeURIComponent(txHash)}`}
                             target="_blank"
                             rel="noreferrer noopener"
-                            title={`Open transaction ${txHash} on Phantasma Explorer`}
+                            title={t("trace.openTxHashTitle", { hash: txHash })}
+                            translate="no"
                           >
                             {compactId(txHash, 8, 6)} ↗
                           </a>
@@ -114,13 +130,14 @@ export default function TraceToolForm({
   showFeatureTip = false,
   onDismissFeatureTip,
 }) {
+  const { t } = useI18n();
   return (
     <form
       ref={traceToolPanelRef}
       id="map-trace-tool"
       className="map-trace-tool"
       role="group"
-      aria-label="Trace path tool"
+      aria-label={t("trace.toolAria")}
       onSubmit={handleTraceToolSubmit}
       style={{
         left: isTracePaletteDocked ? "12px" : undefined,
@@ -139,7 +156,7 @@ export default function TraceToolForm({
     >
       <div className="map-trace-tool-header">
         <div className="map-trace-tool-header-title">
-          <strong>Trace path tool</strong>
+          <strong>{t("trace.title")}</strong>
         </div>
         <div className="map-trace-tool-header-actions">
           <button
@@ -147,29 +164,26 @@ export default function TraceToolForm({
             className="map-trace-submit map-trace-path-action"
             onClick={() => setIsTraceToolOpen(false)}
           >
-            Hide
+            {t("common.hide")}
           </button>
         </div>
       </div>
       <div className="map-trace-tool-body">
         {showFeatureTip ? (
           <div className="feature-tip-banner" role="note">
-            <span>
-              Tip: Pick any source and destination wallet to highlight the
-              shortest transfer routes and inspect individual hops.
-            </span>
+            <span>{t("trace.tipBanner")}</span>
             <button
               type="button"
               className="feature-tip-dismiss"
               onClick={onDismissFeatureTip}
-              aria-label="Dismiss trace tip"
+              aria-label={t("trace.dismissTipAria")}
             >
-              Got it
+              {t("common.gotIt")}
             </button>
           </div>
         ) : null}
         <label>
-          <span>From wallet</span>
+          <span>{t("trace.fromWallet")}</span>
           <input
             type="text"
             className="map-trace-search"
@@ -179,7 +193,7 @@ export default function TraceToolForm({
               setSelectedTraceDbPathKey("");
               setTraceFromNodeId("");
             }}
-            placeholder="Search current map or paste full address"
+            placeholder={t("trace.fromPlaceholder")}
             aria-label="Search source wallet"
           />
           <select
@@ -190,9 +204,9 @@ export default function TraceToolForm({
               setSelectedTraceDbPathKey("");
               setTraceFromNodeId(event.target.value);
             }}
-            aria-label="Select source wallet"
+            aria-label={t("trace.selectSourceAria")}
           >
-            <option value="">Select</option>
+            <option value="">{t("trace.selectSourceDefault")}</option>
             {traceFromOptions.length ? (
               traceFromOptions.map((node) => (
                 <option key={node.id} value={node.id}>
@@ -201,13 +215,13 @@ export default function TraceToolForm({
               ))
             ) : (
               <option value="" disabled>
-                Wallet not found in the current map
+                {t("common.unknown")}
               </option>
             )}
           </select>
         </label>
         <label>
-          <span>To wallet</span>
+          <span>{t("trace.toWallet")}</span>
           <input
             type="text"
             className="map-trace-search"
@@ -217,7 +231,7 @@ export default function TraceToolForm({
               setSelectedTraceDbPathKey("");
               setTraceToNodeId("");
             }}
-            placeholder="Search current map or paste full address"
+            placeholder={t("trace.toPlaceholder")}
             aria-label="Search destination wallet"
           />
           <select
@@ -228,9 +242,9 @@ export default function TraceToolForm({
               setSelectedTraceDbPathKey("");
               setTraceToNodeId(event.target.value);
             }}
-            aria-label="Select destination wallet"
+            aria-label={t("trace.selectDestAria")}
           >
-            <option value="">Select</option>
+            <option value="">{t("trace.selectDestDefault")}</option>
             {traceToOptions.length ? (
               traceToOptions.map((node) => (
                 <option key={node.id} value={node.id}>
@@ -239,7 +253,7 @@ export default function TraceToolForm({
               ))
             ) : (
               <option value="" disabled>
-                Wallet not found in the current map
+                {t("common.unknown")}
               </option>
             )}
           </select>
@@ -252,7 +266,7 @@ export default function TraceToolForm({
               onClick={handleShowAllTraceDbPaths}
               disabled={!selectedTraceDbPathKey}
             >
-              Show All Paths
+              {t("trace.showAllPaths")}
             </button>
           ) : null}
           <button
@@ -260,7 +274,9 @@ export default function TraceToolForm({
             className="map-trace-submit"
             disabled={!isTraceSearchReady || isTraceDbPathsLoading}
           >
-            {isTraceDbPathsLoading ? "Searching..." : "Search Paths"}
+            {isTraceDbPathsLoading
+              ? t("trace.findingPaths")
+              : t("trace.findPaths")}
           </button>
           {traceDbPaths.length ? (
             <button
@@ -270,14 +286,16 @@ export default function TraceToolForm({
                 handleShowTraceDbPath(primaryTraceDbPathNodePath)
               }
             >
-              {selectedTraceDbPathKey ? "Showing Path" : "Show Path"}
+              {selectedTraceDbPathKey
+                ? t("trace.showAll")
+                : t("trace.showAllPaths")}
             </button>
           ) : null}
         </div>
         <div className="map-trace-status" aria-live="polite">
           {isTraceDbPathsLoading ? (
             <span className="map-trace-score-badge">
-              Searching DB paths...
+              {t("trace.findingPaths")}
             </span>
           ) : null}
           {activeTraceStatus}
@@ -286,7 +304,7 @@ export default function TraceToolForm({
           <>
             <div
               className="map-trace-path-list"
-              aria-label="Database trace paths"
+              aria-label={t("trace.legendAria")}
             >
               {traceListedDbPaths.map((item, index) => {
                 const nodePath = Array.isArray(item?.nodePath)
@@ -310,8 +328,14 @@ export default function TraceToolForm({
                         onClick={() =>
                           handleShowTraceDbPath(nodePath)
                         }
-                        aria-label={`Highlight path ${index + 1}`}
-                        title={`Highlight path ${index + 1}`}
+                        aria-label={t("trace.legendPathItem", {
+                          num: index + 1,
+                          hops: Number(item?.hopCount) || 0,
+                        })}
+                        title={t("trace.legendPathItem", {
+                          num: index + 1,
+                          hops: Number(item?.hopCount) || 0,
+                        })}
                       >
                         <span
                           className="map-trace-path-swatch"
@@ -319,10 +343,12 @@ export default function TraceToolForm({
                           aria-hidden="true"
                         />
                       </button>
-                      Path {index + 1} · {Number(item?.hopCount) || 0}{" "}
-                      hop(s)
+                      {t("trace.legendPathItem", {
+                        num: index + 1,
+                        hops: Number(item?.hopCount) || 0,
+                      })}
                     </strong>
-                    <span>{nodePath.join(" → ")}</span>
+                    <span translate="no">{nodePath.join(" → ")}</span>
                     {Array.isArray(item?.hops) && item.hops.length ? (
                       <TraceHopList
                         hops={item.hops}
@@ -336,9 +362,10 @@ export default function TraceToolForm({
                       className="map-trace-submit map-trace-path-action"
                       onClick={() => handleShowTraceDbPath(nodePath)}
                     >
-                      {selectedTraceDbPathKey === pathKey
-                        ? "Showing Path"
-                        : "Show Path"}
+                      {t("trace.legendPathItem", {
+                        num: index + 1,
+                        hops: Number(item?.hopCount) || 0,
+                      })}
                     </button>
                   </div>
                 );
@@ -346,8 +373,10 @@ export default function TraceToolForm({
             </div>
             {traceDbPaths.length > traceListedDbPaths.length ? (
               <div className="map-trace-option-note">
-                Showing {traceListedDbPaths.length.toLocaleString()}{" "}
-                of {traceDbPaths.length.toLocaleString()} paths.
+                {t("trace.showingShown", {
+                  shown: traceListedDbPaths.length.toLocaleString(),
+                  total: traceDbPaths.length.toLocaleString(),
+                })}
               </div>
             ) : null}
           </>

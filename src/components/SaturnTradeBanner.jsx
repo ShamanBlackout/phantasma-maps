@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { formatCompactNumber } from "../lib/format";
+import { useI18n } from "../i18n/I18nContext";
 
 const SATURN_DEX_URL = "https://ops.saturnx.cc/trade";
 
@@ -11,11 +12,11 @@ function formatTradeAmount(amount) {
   return value.toExponential(2);
 }
 
-function formatRelativeAge(isoTimestamp) {
+function formatRelativeAge(isoTimestamp, justNowLabel = "just now") {
   const parsedMs = Date.parse(String(isoTimestamp || ""));
   if (!Number.isFinite(parsedMs)) return "";
   const deltaSeconds = Math.max(0, Math.floor((Date.now() - parsedMs) / 1000));
-  if (deltaSeconds < 60) return "just now";
+  if (deltaSeconds < 60) return justNowLabel;
   if (deltaSeconds < 3600) return `${Math.floor(deltaSeconds / 60)}m`;
   if (deltaSeconds < 86400) return `${Math.floor(deltaSeconds / 3600)}h`;
   return `${Math.floor(deltaSeconds / 86400)}d`;
@@ -28,14 +29,19 @@ function resolveTradeHref(txHash, txExplorerBase) {
   return `${cleanBase}${encodeURIComponent(cleanHash)}`;
 }
 
-function TradeTickerItems({ trades, txExplorerBase, isDuplicate = false }) {
+function TradeTickerItems({
+  trades,
+  txExplorerBase,
+  isDuplicate = false,
+  justNowLabel = "just now",
+}) {
   return (
     <div
       className="saturn-trade-ticker-group"
       aria-hidden={isDuplicate ? "true" : undefined}
     >
       {trades.map((trade, index) => {
-        const age = formatRelativeAge(trade.timestamp);
+        const age = formatRelativeAge(trade.timestamp, justNowLabel);
         const amountInLabel = formatTradeAmount(trade.amountIn);
         const amountOutLabel = formatTradeAmount(trade.amountOut);
         const tokenIn = String(trade.tokenIn || "").toUpperCase();
@@ -81,6 +87,7 @@ export default function SaturnTradeBanner({
   txExplorerBase = "",
   onDismiss,
 }) {
+  const { t } = useI18n();
   const [isPaused, setIsPaused] = useState(false);
 
   if (!Array.isArray(trades) || trades.length === 0) {
@@ -93,17 +100,20 @@ export default function SaturnTradeBanner({
     <div
       className="saturn-trade-banner"
       role="region"
-      aria-label="Recent Saturn DEX trades"
+      aria-label={t("saturn.regionAria")}
     >
       <a
         className="saturn-trade-banner-brand"
         href={SATURN_DEX_URL}
         target="_blank"
         rel="noopener noreferrer"
-        title="Open Saturn Operations DEX"
+        title={t("saturn.openDexTitle")}
+        translate="no"
       >
         <span className="saturn-trade-live-dot" aria-hidden="true" />
-        <span className="saturn-trade-banner-label">SATURN DEX</span>
+        <span className="saturn-trade-banner-label">
+          {t("saturn.brandLabel")}
+        </span>
       </a>
 
       <div className="saturn-trade-ticker-viewport">
@@ -111,12 +121,17 @@ export default function SaturnTradeBanner({
           className={`saturn-trade-ticker-track ${isPaused ? "is-paused" : ""}`}
           style={{ "--ticker-duration": `${durationSeconds}s` }}
         >
-          <TradeTickerItems trades={trades} txExplorerBase={txExplorerBase} />
+          <TradeTickerItems
+            trades={trades}
+            txExplorerBase={txExplorerBase}
+            justNowLabel={t("saturn.justNow")}
+          />
           {trades.length > 1 ? (
             <TradeTickerItems
               trades={trades}
               txExplorerBase={txExplorerBase}
               isDuplicate={true}
+              justNowLabel={t("saturn.justNow")}
             />
           ) : null}
         </div>
@@ -127,9 +142,11 @@ export default function SaturnTradeBanner({
           type="button"
           className="saturn-trade-control-btn"
           onClick={() => setIsPaused((paused) => !paused)}
-          aria-label={isPaused ? "Resume trade ticker" : "Pause trade ticker"}
+          aria-label={
+            isPaused ? t("saturn.resumeAria") : t("saturn.pauseAria")
+          }
           aria-pressed={isPaused}
-          title={isPaused ? "Resume scrolling" : "Pause scrolling"}
+          title={isPaused ? t("saturn.resumeTitle") : t("saturn.pauseTitle")}
         >
           {isPaused ? "▶" : "❚❚"}
         </button>
@@ -137,8 +154,8 @@ export default function SaturnTradeBanner({
           type="button"
           className="saturn-trade-control-btn"
           onClick={() => onDismiss?.()}
-          aria-label="Hide Saturn trades banner"
-          title="Hide Saturn trades banner"
+          aria-label={t("saturn.hideAria")}
+          title={t("saturn.hideTitle")}
         >
           ×
         </button>
