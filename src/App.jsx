@@ -23,6 +23,9 @@ import MapLoadingOverlay from "./components/MapLoadingOverlay";
 import LiveInsightBar from "./components/LiveInsightBar";
 import SaturnTradeBanner from "./components/SaturnTradeBanner";
 import ToastBanner from "./components/ToastBanner";
+import TranslatePromptBanner from "./components/TranslatePromptBanner";
+import { I18nProvider, useI18n } from "./i18n/I18nContext";
+import { resolveLensBucketLabel, resolveLensMetaText } from "./i18n/lensLabels";
 import useSaturnTrades from "./hooks/useSaturnTrades";
 import useTransactionState from "./hooks/useTransactionState";
 import useUrlState, { readUrlParams } from "./hooks/useUrlState";
@@ -155,7 +158,9 @@ const TransactionsModal = lazy(loadTransactionsModal);
 const TraceToolForm = lazy(loadTraceToolForm);
 const TraceLegend = lazy(loadTraceLegend);
 
-export default function App() {
+function AppContent() {
+  const { locale, setLocale, supportedLocales, t, reportDetectedCountry } =
+    useI18n();
   const initialUrlParams = useMemo(() => readUrlParams(), []);
   const bubbleMapActionsRef = useRef(null);
   const commandButtonRef = useRef(null);
@@ -962,6 +967,7 @@ export default function App() {
       mapLensMode,
       activeLegendFilter: activeHolderTypeFilter,
       densityMode,
+      locale,
       transactionDirFilter,
       transactionCounterpartyFilter,
       traceFromAddress: isLikelyWalletAddress(
@@ -978,6 +984,7 @@ export default function App() {
       activeHolderTypeFilter,
       densityMode,
       isConnectionsView,
+      locale,
       mapLensMode,
       selectedTraceDbPathKey,
       searchQuery,
@@ -1409,6 +1416,7 @@ export default function App() {
   });
 
   useSyncStatusPolling({
+    onDetectedCountry: reportDetectedCountry,
     setBlockSyncHeight,
     setBlockSyncTargetHeight,
     setBlockSyncUpdatedAt,
@@ -3339,6 +3347,9 @@ export default function App() {
     setIsFocusMode,
     setIsTraceToolOpen,
     setSearchedRootAddress,
+    setLocale,
+    supportedLocales,
+    t,
   });
 
   const filteredCommandPaletteActions = useMemo(() => {
@@ -3390,25 +3401,25 @@ export default function App() {
   );
   const mapLoadingPhaseLabel =
     mapLoadingDisplayedPhase === "balances"
-      ? "Balance normalization"
+      ? t("loading.phaseBalances")
       : mapLoadingDisplayedPhase === "addresses"
-        ? "Address mapping"
+        ? t("loading.phaseTransfers")
         : mapLoadingDisplayedPhase === "topology"
-          ? "Topology assembly"
-          : "Ready";
+          ? t("loading.phaseNetwork")
+          : t("shell.ready");
   const mapLoadingStageDetail = isMapLoadingReadyState
-    ? "Graph ready"
+    ? t("loading.subtitleReady")
     : mapLoadingDisplayedPhase === "balances"
-      ? "Fetching token balances"
+      ? t("loading.fetchingBalances")
       : mapLoadingDisplayedPhase === "addresses"
-        ? "Resolving wallet relationships"
+        ? t("loading.resolvingWallets")
         : isMapLoadingSlow
-          ? "Still processing a larger graph payload"
-          : "Preparing graph render";
+          ? t("loading.processingLargePayload")
+          : t("loading.preparingRender");
   const mapLoadingAriaStatus =
     mapLoadingDisplayedPhase === "ready"
-      ? "Graph ready"
-      : `Graph processing phase: ${mapLoadingPhaseLabel}`;
+      ? t("loading.subtitleReady")
+      : t("loading.subtitlePhase", { phase: mapLoadingPhaseLabel });
   const hasMapLoadingEvidence =
     Number.isFinite(mapLoadingEvidence?.wallets) ||
     Number.isFinite(mapLoadingEvidence?.links);
@@ -3419,27 +3430,62 @@ export default function App() {
     ? Math.max(0, Math.round(mapLoadingEvidence.links))
     : 0;
   const mapLoadingEvidenceDetail = hasMapLoadingEvidence
-    ? `${mapLoadingNodeCount.toLocaleString()} nodes - ${mapLoadingEdgeCount.toLocaleString()} edges loaded`
-    : "Scanning graph structure";
+    ? t("loading.evidenceCounts", {
+        wallets: mapLoadingNodeCount.toLocaleString(),
+        links: mapLoadingEdgeCount.toLocaleString(),
+      })
+    : t("loading.evidenceScanning");
   const activeViewLabel = isConnectionsView
     ? activeGraphRootAddress
-      ? `Connections around ${shortenAddress(activeGraphRootAddress)}`
-      : "Connections view"
+      ? t("shell.viewConnectionsAround", {
+          addr: shortenAddress(activeGraphRootAddress),
+        })
+      : t("shell.viewConnections")
     : searchedRootAddress
-      ? `Focused on ${shortenAddress(searchedRootAddress)}`
-      : "Token overview";
+      ? t("shell.viewFocusedOn", {
+          addr: shortenAddress(searchedRootAddress),
+        })
+      : t("shell.viewTokenOverview");
   const activeLegendLabel = activeHolderTypeFilter
-    ? lensOverlay?.bucketByKey?.get(activeHolderTypeFilter)?.label ||
-      HOLDER_TYPES[activeHolderTypeFilter]?.label ||
-      activeHolderTypeFilter
-    : "All wallets";
+    ? resolveLensBucketLabel(
+        hasTraceDbPathsGraph ? "tier" : mapLensMode,
+        activeHolderTypeFilter,
+        lensOverlay?.bucketByKey?.get(activeHolderTypeFilter)?.label ||
+          HOLDER_TYPES[activeHolderTypeFilter]?.label ||
+          activeHolderTypeFilter,
+        t,
+      )
+    : t("shell.allWallets");
   const shellStatusLabel = isMapLoading
-    ? `Loading ${selectedTokenSymbol} graph`
-    : mapDataStatus || "Ready";
-  const commandPaletteButtonLabel = isMobileViewport ? "Actions" : "Command";
+    ? t("shell.loadingGraph", { symbol: selectedTokenSymbol })
+    : mapDataStatus || t("shell.ready");
+  const commandPaletteButtonLabel = isMobileViewport
+    ? t("shell.actions")
+    : t("shell.command");
   const commandPaletteHeadingLabel = isMobileViewport
-    ? "Action Menu"
-    : "Command Palette";
+    ? t("command.titleMobile")
+    : t("command.titleDesktop");
+  const localizedTokenSelectorStatus = useMemo(() => {
+    const raw = String(tokenSelectorStatus || "").trim();
+    if (!raw) return "";
+    if (raw === "No API tokens available") {
+      return t("stats.noApiTokensAvailable");
+    }
+    const showingMatch = raw.match(/^Showing (\d+) tracked tokens$/i);
+    if (showingMatch) {
+      return t("stats.showingTrackedTokens", { count: showingMatch[1] });
+    }
+    return raw;
+  }, [t, tokenSelectorStatus]);
+  const canvasLabels = useMemo(
+    () => ({
+      core: t("canvas.core"),
+      entities: t("canvas.entities"),
+      whales: t("canvas.whales"),
+      holders: t("canvas.holders"),
+    }),
+    [t],
+  );
   const footerMapStatus = useMemo(() => {
     const statusText = String(mapDataStatus || "").trim();
     if (!statusText) return "";
@@ -3464,9 +3510,16 @@ export default function App() {
     Math.max(onboardingTutorialStep, 0),
     Math.max(onboardingTutorialStepCount - 1, 0),
   );
-  const currentOnboardingStep =
+  const baseOnboardingStep =
     ONBOARDING_TUTORIAL_STEPS[onboardingTutorialStepIndex] ||
     ONBOARDING_TUTORIAL_STEPS[0];
+  const onboardingStepNumber = onboardingTutorialStepIndex + 1;
+  const currentOnboardingStep = {
+    ...baseOnboardingStep,
+    title: t(`onboarding.step${onboardingStepNumber}Title`),
+    detail: t(`onboarding.step${onboardingStepNumber}Detail`),
+    tip: t(`onboarding.step${onboardingStepNumber}Tip`),
+  };
   const isOnboardingFirstStep = onboardingTutorialStepIndex <= 0;
   const isOnboardingLastStep =
     onboardingTutorialStepIndex >= onboardingTutorialStepCount - 1;
@@ -3712,6 +3765,7 @@ export default function App() {
             isCanvasPaused={isAnalyticsOpen || isTransfersModalOpen}
             isMobileViewport={isMobileViewport}
             tokenSymbol={selectedTokenSymbol}
+            canvasLabels={canvasLabels}
             onReady={(actions) => {
               bubbleMapActionsRef.current = actions;
             }}
@@ -3720,10 +3774,14 @@ export default function App() {
             <div
               className={`map-lens-bar ${isInsightBarDismissed ? "is-insight-hidden" : ""} ${hasTraceDbPathsGraph ? "is-disabled" : ""}`}
               role="group"
-              aria-label="Map color lens"
+              aria-label={t("lens.mapColorLensAria")}
             >
               {MAP_LENS_MODES.map((lensKey) => {
-                const lensDef = MAP_LENS_META[lensKey];
+                const lensDef = resolveLensMetaText(
+                  lensKey,
+                  MAP_LENS_META[lensKey],
+                  t,
+                );
                 const isActive = mapLensMode === lensKey;
                 return (
                   <button
@@ -3735,7 +3793,7 @@ export default function App() {
                     onClick={() => handleMapLensChange(lensKey)}
                     title={
                       hasTraceDbPathsGraph
-                        ? "Lens switching is paused while viewing Trace Paths"
+                        ? t("stats.lensPausedTitle")
                         : `${lensDef.label}: ${lensDef.summary}`
                     }
                   >
@@ -3773,7 +3831,7 @@ export default function App() {
                 className="map-global-filter-chip"
                 onClick={() => setSearchQuery("")}
               >
-                Search: {searchQuery} ×
+                {t("header.searchLabel")}: {searchQuery} ×
               </button>
             ) : null}
             {activeHolderTypeFilter ? (
@@ -3782,7 +3840,12 @@ export default function App() {
                 className="map-global-filter-chip"
                 onClick={() => setActiveHolderTypeFilter("")}
               >
-                {lensOverlay?.meta?.shortLabel || "Tier"}: {activeLegendLabel} ×
+                {resolveLensMetaText(
+                  hasTraceDbPathsGraph ? "tier" : mapLensMode,
+                  lensOverlay?.meta,
+                  t,
+                ).shortLabel}
+                : {activeLegendLabel} ×
               </button>
             ) : null}
             {isConnectionsView ? (
@@ -3991,20 +4054,26 @@ export default function App() {
             <div
               className="mobile-selected-dock"
               role="region"
-              aria-label="Selected wallet quick bar"
+              aria-label={t("selected.mobileDockAria")}
             >
               <div className="mobile-selected-dock-head">
-                <span className="mobile-selected-dock-title">
+                <span className="mobile-selected-dock-title" translate="no">
                   <strong>{resolvedSelectedNode.label}</strong>
                   <span className="mobile-selected-dock-share">
-                    {fmtSharePct(
-                      resolvedSelectedNode.value,
-                      currentSupplyBase,
-                      resolvedSelectedNode.pct,
-                    )}
                     {selectedNodeFlowCount > 0
-                      ? ` · ${selectedNodeFlowCount} ${selectedNodeFlowCount === 1 ? "flow" : "flows"}`
-                      : ""}
+                      ? t("selected.mobileDockFlows", {
+                          pct: fmtSharePct(
+                            resolvedSelectedNode.value,
+                            currentSupplyBase,
+                            resolvedSelectedNode.pct,
+                          ),
+                          count: selectedNodeFlowCount,
+                        })
+                      : fmtSharePct(
+                          resolvedSelectedNode.value,
+                          currentSupplyBase,
+                          resolvedSelectedNode.pct,
+                        )}
                   </span>
                 </span>
                 <button
@@ -4015,8 +4084,8 @@ export default function App() {
                     setHoveredNode(null);
                     setIsMobileInspectOpen(false);
                   }}
-                  aria-label="Clear selected wallet"
-                  title="Clear selection"
+                  aria-label={t("selected.mobileDockClearSelection")}
+                  title={t("selected.mobileDockClearSelection")}
                 >
                   ×
                 </button>
@@ -4026,7 +4095,7 @@ export default function App() {
                   type="button"
                   onClick={() => setIsMobileInspectOpen(true)}
                 >
-                  Details
+                  {t("selected.mobileDockDetails")}
                 </button>
                 {canShowSelectedNodeConnections ? (
                   <button
@@ -4035,7 +4104,9 @@ export default function App() {
                       handleShowNodeConnections(resolvedSelectedNode.id)
                     }
                   >
-                    {isConnectionsView ? "Graphing" : "Connections"}
+                    {isConnectionsView
+                      ? t("selected.mobileDockGraphing")
+                      : t("selected.mobileDockConnections")}
                   </button>
                 ) : null}
                 <button
@@ -4045,15 +4116,13 @@ export default function App() {
                     triggerMotionCue("modal");
                   }}
                 >
-                  Txns
+                  {t("selected.mobileDockTxns")}
                 </button>
               </div>
             </div>
           ) : null}
           <div className="map-hint">
-            <span className="map-hint-text">
-              Scroll to zoom · Drag to pan · Click a wallet for details
-            </span>
+            <span className="map-hint-text">{t("canvas.helpHint")}</span>
             {footerMapStatus ? (
               <span className="map-hint-text map-hint-status">
                 {isAddressGraphFallbackVisible ? (
@@ -4061,7 +4130,7 @@ export default function App() {
                     className="map-hint-badge map-hint-badge-warning"
                     title="Address graph API failed, so this view is derived from the token-wide graph around the requested wallet."
                   >
-                    Fallback View
+                    {t("canvas.fallbackView")}
                   </span>
                 ) : null}
                 <span>{footerMapStatus}</span>
@@ -4072,8 +4141,8 @@ export default function App() {
                 type="button"
                 className="map-hint-zoom-btn"
                 onClick={() => bubbleMapActionsRef.current?.zoomIn?.()}
-                aria-label="Zoom in"
-                title="Zoom in"
+                aria-label={t("canvas.zoomInAria")}
+                title={t("canvas.zoomInAria")}
               >
                 +
               </button>
@@ -4081,8 +4150,8 @@ export default function App() {
                 type="button"
                 className="map-hint-zoom-btn"
                 onClick={() => bubbleMapActionsRef.current?.zoomOut?.()}
-                aria-label="Zoom out"
-                title="Zoom out"
+                aria-label={t("canvas.zoomOutAria")}
+                title={t("canvas.zoomOutAria")}
               >
                 −
               </button>
@@ -4090,11 +4159,14 @@ export default function App() {
                 type="button"
                 className="map-hint-fit-btn"
                 onClick={() => bubbleMapActionsRef.current?.fitToView?.()}
-                aria-label="Fit to View"
-                title="Fit all wallets into view"
+                aria-label={t("canvas.fitToViewLabel")}
+                title={t("canvas.fitAllTitle")}
               >
                 <span aria-hidden="true">⊡</span>
-                <span className="map-hint-fit-label"> Fit to View</span>
+                <span className="map-hint-fit-label">
+                  {" "}
+                  {t("canvas.fitToViewLabel")}
+                </span>
               </button>
             </div>
           </div>
@@ -4109,15 +4181,19 @@ export default function App() {
                 setIsMobileInspectOpen(false);
                 setIsMobileStatsOpen(true);
               }}
-              aria-label="Open insights drawer"
+              aria-label={t("stats.openInsightsDrawer")}
               aria-expanded={false}
             >
               <span className="mobile-insights-dock-handle" aria-hidden="true" />
               <span className="mobile-insights-dock-row">
-                <strong>Insights</strong>
+                <strong>{t("stats.insightsTitle")}</strong>
                 <span className="mobile-insights-dock-meta">
-                  {renderedGraphNodes.length.toLocaleString()} wallets · Top 10:{" "}
-                  {Number(executiveSummary?.concentrationTop10 || 0).toFixed(0)}%
+                  {t("stats.insightsDockMeta", {
+                    count: renderedGraphNodes.length.toLocaleString(),
+                    pct: Number(
+                      executiveSummary?.concentrationTop10 || 0,
+                    ).toFixed(0),
+                  })}
                 </span>
                 <span
                   className="mobile-insights-dock-chevron"
@@ -4147,7 +4223,7 @@ export default function App() {
           saturnTokenSet={saturnTokenSet}
           selectedTokenSymbol={selectedTokenSymbol}
           onTokenChange={setSelectedTokenSymbol}
-          tokenSelectorStatus={tokenSelectorStatus}
+          tokenSelectorStatus={localizedTokenSelectorStatus}
           selectedNode={resolvedSelectedNode}
           onNodeSelect={handleSelectAndFocusNode}
           copiedAddress={copiedAddress}
@@ -4315,7 +4391,7 @@ export default function App() {
               role="status"
               aria-live="polite"
             >
-              Loading analytics…
+              {t("loading.loadingAnalytics")}
             </div>
           }
         >
@@ -4349,7 +4425,16 @@ export default function App() {
           />
         </Suspense>
       ) : null}
+      <TranslatePromptBanner />
       <ToastBanner message={toastMessage} />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <I18nProvider>
+      <AppContent />
+    </I18nProvider>
   );
 }

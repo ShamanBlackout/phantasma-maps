@@ -2179,3 +2179,99 @@ test("wallet address search requests depth=1 subgraph in parallel with /connecti
     ),
   ).toBe(true);
 });
+
+test("switching language updates document lang, URL ?lang=, localStorage, and UI copy", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+
+  await waitFor(() => {
+    expect(screen.getByText(/Showing 2 tracked tokens/i)).toBeInTheDocument();
+  });
+
+  await user.click(screen.getByRole("button", { name: /open graph settings/i }));
+  const languageSelect = await screen.findByLabelText(/language/i);
+  await user.selectOptions(languageSelect, "es");
+
+  await waitFor(() => {
+    expect(document.documentElement.lang).toBe("es");
+    expect(window.location.search).toContain("lang=es");
+    expect(window.localStorage.getItem("phantasma-maps:locale")).toBe("es");
+    expect(
+      screen.getByText(/Mostrando 2 tokens rastreados/i),
+    ).toBeInTheDocument();
+  });
+
+  const spanishSelect = screen.getByLabelText(/idioma/i);
+  await user.selectOptions(spanishSelect, "en");
+
+  await waitFor(() => {
+    expect(document.documentElement.lang).toBe("en");
+    expect(window.location.search).not.toContain("lang=");
+    expect(window.localStorage.getItem("phantasma-maps:locale")).toBe("en");
+    expect(screen.getByText(/Showing 2 tracked tokens/i)).toBeInTheDocument();
+  });
+});
+
+test("shows localized translate prompt from X-Detected-Country header and supports dismiss or accept", async () => {
+  const defaultFetch = global.fetch.getMockImplementation();
+  global.fetch = vi.fn(async (input, init) => {
+    const url = String(input);
+    if (url.includes("/sync-status")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: {
+          get: (name) =>
+            String(name || "").toLowerCase() === "x-detected-country"
+              ? "KR"
+              : null,
+        },
+        json: async () => ({
+          chainHeadBlockHeight: 200,
+          items: [
+            {
+              tokenSymbol: "__chain__",
+              lastBlockHeight: 100,
+              updatedAt: "2026-04-08T12:00:00.000Z",
+            },
+          ],
+        }),
+      };
+    }
+    return defaultFetch(input, init);
+  });
+
+  const user = userEvent.setup();
+  const { unmount } = render(<App />);
+
+  const acceptBtn = await screen.findByRole("button", {
+    name: /한국어로 전환/,
+  });
+  expect(acceptBtn).toBeInTheDocument();
+
+  await user.click(acceptBtn);
+
+  await waitFor(() => {
+    expect(document.documentElement.lang).toBe("ko");
+    expect(window.localStorage.getItem("phantasma-maps:locale")).toBe("ko");
+    expect(screen.queryByRole("button", { name: /한국어로 전환/ })).toBeNull();
+  });
+
+  unmount();
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
+  document.documentElement.lang = "en";
+
+  render(<App />);
+  const keepEnglishBtn = await screen.findByRole("button", {
+    name: /영어 유지/,
+  });
+  await user.click(keepEnglishBtn);
+
+  await waitFor(() => {
+    expect(screen.queryByRole("button", { name: /영어 유지/ })).toBeNull();
+    expect(
+      window.localStorage.getItem("phantasma-maps:locale-prompt-dismissed"),
+    ).toBe("true");
+  });
+});

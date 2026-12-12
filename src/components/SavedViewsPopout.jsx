@@ -1,3 +1,5 @@
+import { useI18n } from "../i18n/I18nContext";
+
 export default function SavedViewsPopout({
   applySavedView,
   removeSavedView,
@@ -8,6 +10,7 @@ export default function SavedViewsPopout({
   setIsSavedViewsOpen,
   setSavedViewName,
 }) {
+  const { t } = useI18n();
   return (
     <div
       ref={savedViewsPopoutRef}
@@ -17,13 +20,15 @@ export default function SavedViewsPopout({
       aria-labelledby="saved-views-heading"
     >
       <div className="app-shell-popout-head">
-        <strong id="saved-views-heading">Saved Views</strong>
+        <strong id="saved-views-heading">
+          {t("popouts.savedViewsHeading")}
+        </strong>
         <button
           type="button"
-          aria-label="Close saved views"
+          aria-label={t("popouts.closeSavedViewsAria")}
           onClick={() => setIsSavedViewsOpen(false)}
         >
-          Close
+          {t("common.close")}
         </button>
       </div>
       <div className="app-shell-views-create-row">
@@ -31,10 +36,10 @@ export default function SavedViewsPopout({
           type="text"
           value={savedViewName}
           onChange={(event) => setSavedViewName(event.target.value)}
-          placeholder="Name this view"
+          placeholder={t("popouts.nameThisView")}
         />
         <button type="button" onClick={saveCurrentView}>
-          Save
+          {t("common.save")}
         </button>
       </div>
       <div className="app-shell-views-list">
@@ -48,14 +53,14 @@ export default function SavedViewsPopout({
                 type="button"
                 onClick={() => removeSavedView(view.id)}
                 className="app-shell-view-delete"
-                aria-label="Delete saved view"
+                aria-label={t("popouts.deleteSavedViewAria")}
               >
                 ✕
               </button>
             </div>
           ))
         ) : (
-          <div className="app-shell-empty-copy">No saved views yet.</div>
+          <div className="app-shell-empty-copy">{t("popouts.noSavedViews")}</div>
         )}
       </div>
     </div>

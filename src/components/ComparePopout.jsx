@@ -1,5 +1,6 @@
 import { getSnapshotWalletCount } from "../graph/tokenSnapshots";
 import TokenIcon from "./TokenIcon";
+import { useI18n } from "../i18n/I18nContext";
 
 export default function ComparePopout({
   activeTokenInfo,
@@ -17,6 +18,7 @@ export default function ComparePopout({
   showFeatureTip = false,
   onDismissFeatureTip,
 }) {
+  const { t } = useI18n();
   return (
     <div
       ref={comparePopoutRef}
@@ -26,38 +28,35 @@ export default function ComparePopout({
       aria-labelledby="compare-heading"
     >
       <div className="app-shell-popout-head">
-        <strong id="compare-heading">Compare Snapshot</strong>
+        <strong id="compare-heading">{t("popouts.compareHeading")}</strong>
         <button
           type="button"
-          aria-label="Close compare snapshot"
+          aria-label={t("popouts.closeCompareAria")}
           onClick={() => setIsCompareModeOpen(false)}
         >
-          Close
+          {t("common.close")}
         </button>
       </div>
       {showFeatureTip ? (
         <div className="feature-tip-banner" role="note">
-          <span>
-            Tip: Compare Top 10 concentration and whale dominance side-by-side
-            against another token on Phantasma.
-          </span>
+          <span>{t("popouts.compareTip")}</span>
           <button
             type="button"
             className="feature-tip-dismiss"
             onClick={onDismissFeatureTip}
-            aria-label="Dismiss compare tip"
+            aria-label={t("popouts.dismissCompareTipAria")}
           >
-            Got it
+            {t("common.gotIt")}
           </button>
         </div>
       ) : null}
       <label className="app-shell-compare-picker">
-        <span>Compare against</span>
+        <span>{t("popouts.compareAgainst")}</span>
         <select
           value={compareTokenSymbol}
           onChange={(event) => setCompareTokenSymbol(event.target.value)}
         >
-          <option value="">Select token</option>
+          <option value="">{t("popouts.selectToken")}</option>
           {availableTokenSymbols
             .filter((token) => token !== selectedTokenSymbol)
             .map((token) => (
@@ -69,7 +68,7 @@ export default function ComparePopout({
       </label>
       <div className="app-shell-compare-grid">
         <div>
-          <div className="app-shell-compare-kicker">Current</div>
+          <div className="app-shell-compare-kicker">{t("popouts.current")}</div>
           <div className="app-shell-compare-token-head">
             <TokenIcon
               symbol={currentTokenSnapshot?.token || selectedTokenSymbol}
@@ -81,26 +80,33 @@ export default function ComparePopout({
               )}
               size={18}
             />
-            <strong>{currentTokenSnapshot?.token || selectedTokenSymbol}</strong>
+            <strong translate="no">
+              {currentTokenSnapshot?.token || selectedTokenSymbol}
+            </strong>
           </div>
           {currentSnapshotStatus ? <p>{currentSnapshotStatus}</p> : null}
           <p>
-            Wallets:{" "}
-            {Number(
-              activeTokenInfo?.globalHolderCount ??
-                getSnapshotWalletCount(currentTokenSnapshot),
-            ).toLocaleString()}
+            {t("popouts.walletsMetric", {
+              count: Number(
+                activeTokenInfo?.globalHolderCount ??
+                  getSnapshotWalletCount(currentTokenSnapshot),
+              ).toLocaleString(),
+            })}
           </p>
           <p>
-            Top 10: {Number(currentTokenSnapshot?.top10 || 0).toFixed(1)}%
+            {t("popouts.top10Metric", {
+              pct: Number(currentTokenSnapshot?.top10 || 0).toFixed(1),
+            })}
           </p>
           <p>
-            Top wallet: {currentTokenSnapshot?.topWalletLabel || "N/A"} (
-            {Number(currentTokenSnapshot?.topWalletShare || 0).toFixed(2)}%)
+            {t("popouts.topWalletMetric", {
+              label: currentTokenSnapshot?.topWalletLabel || t("common.na"),
+              pct: Number(currentTokenSnapshot?.topWalletShare || 0).toFixed(2),
+            })}
           </p>
         </div>
         <div>
-          <div className="app-shell-compare-kicker">Selected</div>
+          <div className="app-shell-compare-kicker">{t("popouts.selected")}</div>
           <div className="app-shell-compare-token-head">
             {compareSnapshot?.token ? (
               <TokenIcon
@@ -111,17 +117,24 @@ export default function ComparePopout({
                 size={18}
               />
             ) : null}
-            <strong>{compareSnapshot?.token || "N/A"}</strong>
+            <strong translate="no">{compareSnapshot?.token || t("common.na")}</strong>
           </div>
           {compareSnapshotStatus ? <p>{compareSnapshotStatus}</p> : null}
           <p>
-            Wallets:{" "}
-            {getSnapshotWalletCount(compareSnapshot).toLocaleString()}
+            {t("popouts.walletsMetric", {
+              count: getSnapshotWalletCount(compareSnapshot).toLocaleString(),
+            })}
           </p>
-          <p>Top 10: {Number(compareSnapshot?.top10 || 0).toFixed(1)}%</p>
           <p>
-            Top wallet: {compareSnapshot?.topWalletLabel || "N/A"} (
-            {Number(compareSnapshot?.topWalletShare || 0).toFixed(2)}%)
+            {t("popouts.top10Metric", {
+              pct: Number(compareSnapshot?.top10 || 0).toFixed(1),
+            })}
+          </p>
+          <p>
+            {t("popouts.topWalletMetric", {
+              label: compareSnapshot?.topWalletLabel || t("common.na"),
+              pct: Number(compareSnapshot?.topWalletShare || 0).toFixed(2),
+            })}
           </p>
         </div>
       </div>

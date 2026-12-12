@@ -1,16 +1,9 @@
+import { useI18n } from "../i18n/I18nContext";
+
 const INVESTIGATION_ITEMS = [
-  {
-    key: "inspectWhale",
-    label: "Click any whale wallet to inspect its share",
-  },
-  {
-    key: "exploreNetwork",
-    label: "Explore wallet connections or trace a path",
-  },
-  {
-    key: "personalizeOrCompare",
-    label: "Star a wallet, save a nickname, or compare tokens",
-  },
+  { key: "inspectWhale", labelKey: "stats.invInspectWhale" },
+  { key: "exploreNetwork", labelKey: "stats.invExploreNetwork" },
+  { key: "personalizeOrCompare", labelKey: "stats.invPersonalizeOrCompare" },
 ];
 
 /**
@@ -24,6 +17,7 @@ export default function InvestigationsCard({
   onTryTracePath,
   onTryCompare,
 }) {
+  const { t } = useI18n();
   if (!investigations || investigations.dismissed) {
     return null;
   }
@@ -41,23 +35,28 @@ export default function InvestigationsCard({
   return (
     <div
       className="stats-card stats-investigations-card"
-      aria-label="Quick investigations"
+      aria-label={t("stats.quickInvestigations")}
     >
       <div className="stats-card-head">
         <div>
-          <div className="stats-card-kicker">Quick investigations</div>
+          <div className="stats-card-kicker">
+            {t("stats.quickInvestigations")}
+          </div>
           <div className="stats-card-summary">
             {completedCount === INVESTIGATION_ITEMS.length
-              ? "All core workflows explored"
-              : `${completedCount}/${INVESTIGATION_ITEMS.length} completed`}
+              ? t("stats.allWorkflowsExplored")
+              : t("stats.completedCount", {
+                  done: completedCount,
+                  total: INVESTIGATION_ITEMS.length,
+                })}
           </div>
         </div>
         <button
           type="button"
           className="stats-watchlist-remove"
           onClick={onDismiss}
-          aria-label="Dismiss quick investigations"
-          title="Dismiss"
+          aria-label={t("stats.dismissQuickInvestigations")}
+          title={t("stats.dismiss")}
         >
           ✕
         </button>
@@ -72,7 +71,7 @@ export default function InvestigationsCard({
             >
               <span className="stats-investigations-label">
                 <span aria-hidden="true">{isDone ? "✓" : "○"}</span>
-                <span>{item.label}</span>
+                <span>{t(item.labelKey)}</span>
               </span>
               {!isDone && tryHandlerByKey[item.key] ? (
                 <button
@@ -80,7 +79,7 @@ export default function InvestigationsCard({
                   className="stats-investigations-try"
                   onClick={tryHandlerByKey[item.key]}
                 >
-                  Try
+                  {t("stats.tryBtn")}
                 </button>
               ) : null}
             </div>

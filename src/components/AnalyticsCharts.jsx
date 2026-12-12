@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { fmtTokenAmount } from "../lib/format";
+import { useI18n } from "../i18n/I18nContext";
 
 function formatShortDateLabel(bucketDate) {
   const clean = String(bucketDate || "").slice(0, 10);
@@ -20,6 +21,7 @@ export function DivergingFlowChart({
   extraMetaFormatter = null,
   emptyMessage = "No flow events recorded in this window.",
 }) {
+  const { t } = useI18n();
   const [hoveredIndex, setHoveredIndex] = useState(null);
   const rows = useMemo(() => (Array.isArray(data) ? data : []), [data]);
 
@@ -123,8 +125,10 @@ export function DivergingFlowChart({
           </>
         ) : (
           <span className="analytics-readout-hint">
-            Hover or focus any day bar to inspect exact values ({positiveLabel}{" "}
-            above / {negativeLabel} below)
+            {t("analytics.chartHoverHint", {
+              pos: positiveLabel,
+              neg: negativeLabel,
+            })}
           </span>
         )}
       </div>
@@ -255,6 +259,7 @@ export function DivergingFlowChart({
 }
 
 export function VelocityAreaChart({ data = [], tokenSymbol = "" }) {
+  const { t } = useI18n();
   const [hoveredIndex, setHoveredIndex] = useState(null);
   const rows = useMemo(() => (Array.isArray(data) ? data : []), [data]);
 
@@ -291,7 +296,7 @@ export function VelocityAreaChart({ data = [], tokenSymbol = "" }) {
   if (rows.length === 0 || !metrics.hasAny) {
     return (
       <div className="analytics-chart-empty" role="status">
-        No daily velocity rollups recorded for this window yet.
+        {t("analytics.chartEmptyVelocity")}
       </div>
     );
   }
@@ -334,10 +339,14 @@ export function VelocityAreaChart({ data = [], tokenSymbol = "" }) {
               {activeRow.bucketDate}
             </span>
             <span className="analytics-readout-net">
-              Turnover: {Number(activeRow.velocityPct ?? 0).toFixed(3)}%
+              {t("analytics.chartTurnover", {
+                pct: Number(activeRow.velocityPct ?? 0).toFixed(3),
+              })}
             </span>
-            <span className="analytics-readout-pos">
-              Vol: {fmtTokenAmount(Number(activeRow.transferVolume ?? 0))}{" "}
+            <span className="analytics-readout-pos" translate="no">
+              {t("analytics.chartVol", {
+                vol: fmtTokenAmount(Number(activeRow.transferVolume ?? 0)),
+              })}{" "}
               {tokenSymbol}
             </span>
             <span className="analytics-readout-extra">
@@ -346,7 +355,7 @@ export function VelocityAreaChart({ data = [], tokenSymbol = "" }) {
           </>
         ) : (
           <span className="analytics-readout-hint">
-            Hover or focus any day point to inspect daily velocity &amp; volume
+            {t("analytics.chartHoverPointHint")}
           </span>
         )}
       </div>
@@ -453,13 +462,14 @@ export function DistributionBarList({
   items = [],
   tokenSymbol = "",
   variant = "bands",
-  emptyMessage = "No distribution data available.",
+  emptyMessage,
 }) {
+  const { t } = useI18n();
   const rows = Array.isArray(items) ? items : [];
   if (rows.length === 0) {
     return (
       <div className="analytics-chart-empty" role="status">
-        {emptyMessage}
+        {emptyMessage || t("analytics.chartNoDistData")}
       </div>
     );
   }

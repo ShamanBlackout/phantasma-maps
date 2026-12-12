@@ -7,18 +7,26 @@ import {
   summarizeTreemapGroups,
 } from "../graph/treemapLayout";
 import { getGraphThemeStyle } from "../theme/holderPalettes";
+import { useI18n } from "../i18n/I18nContext";
 
 const TAP_MOVE_THRESHOLD_PX = 8;
 const TAP_SCROLL_THRESHOLD_PX = 6;
 const FIT_DURATION_MS = 200;
 
 const CLUSTER_FILTER_META = [
-  { key: "all", label: "All" },
-  { key: "exchanges", label: "Exchanges" },
-  { key: "dex_contracts", label: "DEX" },
-  { key: "whales", label: "Whales" },
-  { key: "holders", label: "Holders" },
+  { key: "all", labelKey: "canvas.treemapFilterAll" },
+  { key: "exchanges", labelKey: "canvas.treemapFilterExchanges" },
+  { key: "dex_contracts", labelKey: "canvas.treemapFilterDex" },
+  { key: "whales", labelKey: "canvas.treemapFilterWhales" },
+  { key: "holders", labelKey: "canvas.treemapFilterHolders" },
 ];
+
+const TREEMAP_GROUP_KEY_TO_I18N = {
+  exchanges: "canvas.treemapGroupExchanges",
+  dex_contracts: "canvas.treemapGroupDex",
+  whales: "canvas.treemapGroupWhales",
+  holders: "canvas.treemapGroupHolders",
+};
 
 function computeTreemapContentHeight(viewportHeight, nodeCount) {
   const safeViewport = Math.max(240, Number(viewportHeight) || 560);
@@ -328,6 +336,16 @@ function MobileTreemapMap({
   isCanvasPaused = false,
   onReady,
 }) {
+  const { t, locale } = useI18n();
+  const groupLabels = useMemo(
+    () => ({
+      exchanges: t(TREEMAP_GROUP_KEY_TO_I18N.exchanges),
+      dex_contracts: t(TREEMAP_GROUP_KEY_TO_I18N.dex_contracts),
+      whales: t(TREEMAP_GROUP_KEY_TO_I18N.whales),
+      holders: t(TREEMAP_GROUP_KEY_TO_I18N.holders),
+    }),
+    [t],
+  );
   const shellRef = useRef(null);
   const canvasRef = useRef(null);
   const transformRef = useRef(zoomIdentity);
@@ -400,6 +418,8 @@ function MobileTreemapMap({
     mapLensMode,
     lensOverlay,
     activeLensFilter,
+    groupLabels,
+    locale,
     onNodeClick,
     onNodeDoubleClick,
     onNodeHover,
@@ -775,7 +795,9 @@ function MobileTreemapMap({
         if (group.width > 56) {
           const shareText = `${group.sharePct.toFixed(1)}%`;
           const maxChars = Math.max(4, Math.floor((group.width - 44) / 6));
-          const title = truncateText(group.title, maxChars);
+          const resolvedTitle =
+            props.groupLabels?.[group.key] || group.title;
+          const title = truncateText(resolvedTitle, maxChars);
           context.fillStyle = themeCfg.groupTitleColor;
           context.font =
             "700 9.5px Inter, system-ui, -apple-system, sans-serif";
@@ -1070,6 +1092,8 @@ function MobileTreemapMap({
     traceNodeIds,
     tracePathHighlights,
     watchlistedNodeIds,
+    groupLabels,
+    locale,
   ]);
 
   useEffect(() => {
@@ -1247,9 +1271,9 @@ function MobileTreemapMap({
       <div
         className="mobile-treemap-filter-bar"
         role="group"
-        aria-label="Filter wallet clusters"
+        aria-label={t("canvas.treemapAria")}
       >
-        {CLUSTER_FILTER_META.map(({ key, label }) => {
+        {CLUSTER_FILTER_META.map(({ key, labelKey }) => {
           const count = groupCounts[key] || 0;
           if (key !== "all" && count === 0) return null;
           const isActive = activeCluster === key;
@@ -1261,7 +1285,7 @@ function MobileTreemapMap({
               aria-pressed={isActive}
               onClick={() => handleSelectCluster(key)}
             >
-              <span>{label}</span>
+              <span>{t(labelKey)}</span>
               <span className="mobile-treemap-filter-count">{count}</span>
             </button>
           );
@@ -1272,7 +1296,7 @@ function MobileTreemapMap({
           ref={canvasRef}
           className="bubble-map-canvas mobile-treemap-canvas"
           role="application"
-          aria-label="Interactive wallet treemap. Use arrow keys to move between wallets, Enter to select, and Escape to clear selection."
+          aria-label={t("canvas.treemapAria")}
           tabIndex={0}
           style={{
             height: `${contentHeight}px`,

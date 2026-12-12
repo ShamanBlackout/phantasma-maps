@@ -1,4 +1,5 @@
 import { TRACE_PATH_COLOR_PALETTE } from "../config/appConfig";
+import { useI18n } from "../i18n/I18nContext";
 
 export default function TraceLegend({
   handleShowAllTraceDbPaths,
@@ -13,11 +14,17 @@ export default function TraceLegend({
   traceLegendPosition,
   traceRenderableDbPaths,
 }) {
+  const { t } = useI18n();
+  const ofTotal =
+    traceDbPaths.length > traceRenderableDbPaths.length
+      ? ` / ${traceDbPaths.length}`
+      : "";
+
   return (
     <div
       ref={traceLegendPanelRef}
       className={`map-trace-legend ${isTraceLegendMinimized ? "is-minimized" : ""}`}
-      aria-label="Trace path legend"
+      aria-label={t("trace.legendAria")}
       style={{
         left: isTracePaletteDocked
           ? "12px"
@@ -35,11 +42,10 @@ export default function TraceLegend({
         onPointerDown={handleTraceLegendPointerDown}
       >
         <strong>
-          Trace paths ({traceRenderableDbPaths.length}
-          {traceDbPaths.length > traceRenderableDbPaths.length
-            ? ` of ${traceDbPaths.length}`
-            : ""}
-          )
+          {t("trace.legendTitle", {
+            shown: traceRenderableDbPaths.length,
+            ofTotal,
+          })}
         </strong>
         <div className="map-trace-legend-header-actions">
           <button
@@ -50,13 +56,13 @@ export default function TraceLegend({
             }
             aria-label={
               isTraceLegendMinimized
-                ? "Expand trace paths palette"
-                : "Minimize trace paths palette"
+                ? t("trace.expandPaletteAria")
+                : t("trace.minimizePaletteAria")
             }
             title={
               isTraceLegendMinimized
-                ? "Expand palette"
-                : "Minimize palette"
+                ? t("trace.expandPaletteTitle")
+                : t("trace.minimizePaletteTitle")
             }
           >
             {isTraceLegendMinimized ? "+" : "–"}
@@ -68,7 +74,7 @@ export default function TraceLegend({
               onClick={handleShowAllTraceDbPaths}
               disabled={!selectedTraceDbPathKey}
             >
-              Show All
+              {t("trace.showAll")}
             </button>
           ) : null}
         </div>
@@ -97,8 +103,10 @@ export default function TraceLegend({
                   aria-hidden="true"
                 />
                 <span>
-                  Path {index + 1} · {Number(item?.hopCount) || 0}{" "}
-                  hop(s)
+                  {t("trace.legendPathItem", {
+                    num: index + 1,
+                    hops: Number(item?.hopCount) || 0,
+                  })}
                 </span>
               </button>
             );

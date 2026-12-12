@@ -1,5 +1,6 @@
 import { shortenAddress } from "../graph/graphData";
 import { formatCompactNumber } from "../lib/format";
+import { useI18n } from "../i18n/I18nContext";
 
 function fmtCompactDelta(value) {
   const num = Number(value) || 0;
@@ -24,6 +25,7 @@ export default function LiveInsightBar({
   onInspectNode,
   onDismiss,
 }) {
+  const { t } = useI18n();
   const leadMover =
     Array.isArray(topMovers) && topMovers.length
       ? topMovers.find((m) => String(m?.address || "").trim())
@@ -41,29 +43,36 @@ export default function LiveInsightBar({
   const moverDelta = Number(leadMover?.deltaBalance || 0);
 
   const deltaText = lastVisitDelta
-    ? `Since last visit: Top 10 ${lastVisitDelta.top10Delta >= 0 ? "+" : ""}${lastVisitDelta.top10Delta.toFixed(1)}%`
+    ? t("insight.sinceLastVisit", {
+        delta: `${lastVisitDelta.top10Delta >= 0 ? "+" : ""}${lastVisitDelta.top10Delta.toFixed(1)}`,
+      })
     : "";
 
   return (
     <div
       className="map-live-insight-bar"
       role="region"
-      aria-label="Live map insight"
+      aria-label={t("insight.regionAria")}
     >
-      <span className="map-live-insight-badge">Live Signal</span>
+      <span className="map-live-insight-badge">{t("insight.badge")}</span>
       <span className="map-live-insight-text">
         {leadMover && moverAddr ? (
           <>
-            Top 10 {tokenSymbol} hold {top10Pct}% · Biggest move:{" "}
-            <strong>
+            {t("insight.biggestMove", {
+              symbol: tokenSymbol,
+              pct: top10Pct,
+            })}{" "}
+            <strong translate="no">
               {fmtCompactDelta(moverDelta)} {tokenSymbol}
             </strong>{" "}
-            ({moverLabel})
+            (<span translate="no">{moverLabel}</span>)
           </>
         ) : (
           <>
-            Top 10 {tokenSymbol} wallets control <strong>{top10Pct}%</strong> of
-            tracked supply
+            {t("insight.top10Control", {
+              symbol: tokenSymbol,
+              pct: top10Pct,
+            })}
           </>
         )}
       </span>
@@ -76,7 +85,7 @@ export default function LiveInsightBar({
           className="map-live-insight-cta"
           onClick={() => onInspectAddress?.(moverAddr)}
         >
-          Inspect
+          {t("insight.inspect")}
         </button>
       ) : topHolderNode ? (
         <button
@@ -84,15 +93,15 @@ export default function LiveInsightBar({
           className="map-live-insight-cta"
           onClick={() => onInspectNode?.(topHolderNode)}
         >
-          Inspect #1
+          {t("insight.inspectTop")}
         </button>
       ) : null}
       <button
         type="button"
         className="map-live-insight-dismiss"
         onClick={onDismiss}
-        aria-label="Dismiss live insight"
-        title="Dismiss insight"
+        aria-label={t("insight.dismissAria")}
+        title={t("insight.dismissTitle")}
       >
         ✕
       </button>

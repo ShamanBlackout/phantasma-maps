@@ -27,6 +27,8 @@ import {
   tracePolygonPath,
   traceSparkPath,
 } from "../graph/orbitalLayout";
+import { useI18n } from "../i18n/I18nContext";
+import { resolveLensBucketLabel } from "../i18n/lensLabels";
 const LazyMobileTreemapMap = React.lazy(() => import("./MobileTreemapMap"));
 
 const PAN_HINT_THRESHOLD = 20;
@@ -190,6 +192,7 @@ function drawOrbitalRadarGrid(
   colorTheme,
   tokenSymbol,
   hasCenterNode,
+  canvasLabels,
 ) {
   if (!radii) return;
   const isLight = colorTheme === "light";
@@ -291,9 +294,9 @@ function drawOrbitalRadarGrid(
   const tierCos = Math.cos(tierAngle);
   const tierSin = Math.sin(tierAngle);
   const tierTags = [
-    { label: "ENTITIES", radius: radii.rInner },
-    { label: "WHALES", radius: radii.rMid },
-    { label: "HOLDERS", radius: radii.rOuter },
+    { label: canvasLabels?.entities || "ENTITIES", radius: radii.rInner },
+    { label: canvasLabels?.whales || "WHALES", radius: radii.rMid },
+    { label: canvasLabels?.holders || "HOLDERS", radius: radii.rOuter },
   ];
   context.fillStyle = isLight
     ? "rgba(24, 28, 34, 0.36)"
@@ -340,7 +343,7 @@ function drawOrbitalRadarGrid(
     context.fillText(`${String(tokenSymbol || "SOUL").slice(0, 6)}`, cx, cy - 2);
     context.fillStyle = coreAccent;
     context.font = "600 7.5px Inter, system-ui, sans-serif";
-    context.fillText("CORE", cx, cy + 8);
+    context.fillText(canvasLabels?.core || "CORE", cx, cy + 8);
   }
 
   context.globalAlpha = 1;
@@ -491,8 +494,16 @@ function DesktopOrbitalRadarMap({
   isTraceOverlayActive = false,
   isCanvasPaused = false,
   tokenSymbol = "SOUL",
+  canvasLabels: canvasLabelsProp,
   onReady,
 }) {
+  const { t, locale } = useI18n();
+  const canvasLabels = canvasLabelsProp || {
+    core: t("canvas.core"),
+    entities: t("canvas.entities"),
+    whales: t("canvas.whales"),
+    holders: t("canvas.holders"),
+  };
   const holderPalette = getHolderPalette(colorTheme);
   const graphThemeStyle = getGraphThemeStyle(colorTheme);
   const {
@@ -568,6 +579,9 @@ function DesktopOrbitalRadarMap({
     isTraceOverlayActive,
     currentSupply,
     tokenSymbol,
+    canvasLabels,
+    locale,
+    t,
     onNodeClick,
     onNodeDoubleClick,
     onNodeHover,
@@ -669,10 +683,18 @@ function DesktopOrbitalRadarMap({
     const lensEntry = isLensBadgeActive
       ? props?.lensOverlay?.nodeBucketMap?.get(node.id) || null
       : null;
+    const localizedLensLabel = lensEntry
+      ? resolveLensBucketLabel(
+          props.mapLensMode,
+          lensEntry.key,
+          lensEntry.label,
+          props?.t,
+        )
+      : "";
     const lensTag = lensEntry
       ? lensEntry.reason && props.mapLensMode === "flow"
         ? `${lensEntry.shortLabel} · ${lensEntry.reason}`
-        : lensEntry.label
+        : localizedLensLabel
       : "";
 
     const nextHud = {
@@ -1197,6 +1219,7 @@ function DesktopOrbitalRadarMap({
           colorTheme,
           props.tokenSymbol,
           hasSearchRootCenter,
+          props.canvasLabels,
         );
       }
 
@@ -1876,6 +1899,11 @@ function DesktopOrbitalRadarMap({
     colorTheme,
     currentSupply,
     tokenSymbol,
+    locale,
+    canvasLabels?.core,
+    canvasLabels?.entities,
+    canvasLabels?.whales,
+    canvasLabels?.holders,
     scheduleRedraw,
     syncHoverHud,
   ]);
@@ -2164,7 +2192,7 @@ function DesktopOrbitalRadarMap({
         ref={canvasRef}
         className="bubble-map-canvas orbital-radar-canvas"
         role="application"
-        aria-label="Interactive wallet graph. Use arrow keys to move between wallets, Enter to select, and Escape to clear selection."
+        aria-label={t("canvas.graphAria")}
         tabIndex={0}
         onMouseDownCapture={handleMouseDownCapture}
         onTouchStartCapture={handleTouchStartCapture}
@@ -2237,12 +2265,13 @@ function DesktopOrbitalRadarMap({
 }
 
 function BubbleMap(props) {
+  const { t } = useI18n();
   if (props.isMobileViewport) {
     return (
       <React.Suspense
         fallback={
           <div className="map-lazy-fallback" role="status" aria-live="polite">
-            Loading map view…
+            {t("loading.loadingMapView")}
           </div>
         }
       >

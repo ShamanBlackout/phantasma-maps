@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import SparklineSvg from "./SparklineSvg";
 import TokenIcon from "./TokenIcon";
 import { resolveWalletIdentity } from "../lib/walletLabels";
+import { useI18n } from "../i18n/I18nContext";
 
 function SelectedNodeCard({
   node,
@@ -38,6 +39,7 @@ function SelectedNodeCard({
   tokenIconSet = null,
   onSwitchTokenAndLocateAddress,
 }) {
+  const { t } = useI18n();
   const hasMinimumConnectionBalance = Number(connectionMinAmount) > 0;
   const [isEditingAlias, setIsEditingAlias] = useState(false);
   const [aliasDraft, setAliasDraft] = useState(walletAlias || "");
@@ -89,9 +91,11 @@ function SelectedNodeCard({
       <div className="map-selected-head">
         <div>
           <div className="map-selected-kicker-row">
-            <span className="map-selected-kicker">Wallet profile</span>
+            <span className="map-selected-kicker">
+              {t("selected.walletProfile")}
+            </span>
             <span className="map-selected-type-pill">
-              {node.type || "holder"}
+              {node.type || t("selected.holderFallback")}
             </span>
             {identity.roleShort ? (
               <span
@@ -106,32 +110,42 @@ function SelectedNodeCard({
                 className={`wallet-confidence-pill ${identity.isVerifiedSource ? "is-verified" : ""}`}
                 title={
                   identity.isVerifiedSource
-                    ? "Verified from deterministic registry or manual curation"
-                    : `Classifier confidence: ${identity.confidencePct}%`
+                    ? t("selected.verifiedTitle")
+                    : t("selected.confidenceTitle", {
+                        pct: identity.confidencePct,
+                      })
                 }
               >
                 {identity.isVerifiedSource
-                  ? "Verified"
-                  : `${identity.confidencePct}% conf`}
+                  ? t("selected.verified")
+                  : t("selected.confidencePill", {
+                      pct: identity.confidencePct,
+                    })}
               </span>
             ) : null}
           </div>
-          <div className="map-selected-title">{identity.primaryName}</div>
+          <div className="map-selected-title" translate="no">
+            {identity.primaryName}
+          </div>
           {onChainSecondaryLabel ? (
             <div className="map-selected-role-meta">
-              On-chain: {onChainSecondaryLabel}
+              {t("selected.onChainMeta", { label: onChainSecondaryLabel })}
             </div>
           ) : null}
           <div className="map-selected-addr-row">
-            <div className="map-selected-addr">{node.shortAddr}</div>
+            <div className="map-selected-addr" translate="no">
+              {node.shortAddr}
+            </div>
             <button
               type="button"
               className="map-selected-action"
               onClick={() => onCopyAddress(node.id)}
-              aria-label="Copy address"
-              title="Copy address"
+              aria-label={t("selected.copyAddress")}
+              title={t("selected.copyAddress")}
             >
-              {copiedAddress === node.id ? "Copied" : "Copy"}
+              {copiedAddress === node.id
+                ? t("common.copied")
+                : t("common.copy")}
             </button>
             <button
               type="button"
@@ -140,31 +154,33 @@ function SelectedNodeCard({
               aria-pressed={isWatchlisted}
               aria-label={
                 isWatchlisted
-                  ? "Remove wallet from watchlist"
-                  : "Star wallet to watchlist"
+                  ? t("selected.unstarWalletAria")
+                  : t("selected.starWalletAria")
               }
               title={
-                isWatchlisted ? "Remove from watchlist" : "Star to watchlist"
+                isWatchlisted
+                  ? t("selected.unstarTitle")
+                  : t("selected.starTitle")
               }
             >
-              {isWatchlisted ? "★ Starred" : "☆ Star"}
+              {isWatchlisted ? t("selected.starred") : t("selected.star")}
             </button>
             <button
               type="button"
               className="map-selected-action"
               onClick={() => setIsEditingAlias((editing) => !editing)}
-              aria-label="Edit wallet nickname"
-              title="Add or edit a personal wallet nickname"
+              aria-label={t("selected.editNicknameAria")}
+              title={t("selected.editNicknameTitle")}
             >
-              {walletAlias ? "Rename" : "Nickname"}
+              {walletAlias ? t("selected.rename") : t("selected.nickname")}
             </button>
             <a
               className="map-selected-action"
               href={`${explorerBase}${encodeURIComponent(node.id)}`}
               target="_blank"
               rel="noreferrer noopener"
-              aria-label="Open address on Phantasma Explorer"
-              title="Open on Phantasma Explorer"
+              aria-label={t("common.openAddressExplorer")}
+              title={t("common.openAddressExplorerShort")}
             >
               ↗
             </a>
@@ -179,13 +195,13 @@ function SelectedNodeCard({
                 className="map-selected-alias-input"
                 value={aliasDraft}
                 onChange={(event) => setAliasDraft(event.target.value)}
-                placeholder="Personal wallet nickname..."
-                aria-label="Wallet nickname"
+                placeholder={t("selected.nicknamePlaceholder")}
+                aria-label={t("selected.nicknameAria")}
                 maxLength={48}
                 autoFocus
               />
               <button type="submit" className="map-selected-action">
-                Save
+                {t("common.save")}
               </button>
               {walletAlias ? (
                 <button
@@ -197,7 +213,7 @@ function SelectedNodeCard({
                     setIsEditingAlias(false);
                   }}
                 >
-                  Clear
+                  {t("common.clear")}
                 </button>
               ) : null}
             </form>
@@ -207,71 +223,71 @@ function SelectedNodeCard({
           type="button"
           className="map-selected-close"
           onClick={onClose}
-          aria-label="Close selected node card"
+          aria-label={t("selected.closeCardAria")}
         >
           ×
         </button>
       </div>
       <div className="map-selected-grid">
         <div className="map-selected-stat">
-          <span>Share</span>
+          <span>{t("selected.share")}</span>
           <strong>{fmtSharePct(node.value, currentSupply, node.pct)}</strong>
         </div>
         <div className="map-selected-stat">
-          <span>Amount</span>
-          <strong>
+          <span>{t("selected.amount")}</span>
+          <strong translate="no">
             {fmtTokenAmount(node.value)} {tokenName}
           </strong>
         </div>
         <div className="map-selected-stat">
-          <span>USD Value</span>
-          <strong>{fmtUsdAmount(node.value * tokenPrice)}</strong>
+          <span>{t("selected.usdValue")}</span>
+          <strong translate="no">
+            {fmtUsdAmount(node.value * tokenPrice)}
+          </strong>
         </div>
         <div className="map-selected-stat">
-          <span>Transactions</span>
+          <span>{t("selected.transactions")}</span>
           <strong>
             {isTransactionsLoading
-              ? "Loading..."
+              ? t("common.loading")
               : totalTransactionCount.toLocaleString()}
           </strong>
         </div>
       </div>
-      <div className="map-selected-note">
-        This wallet is shown in the context of the active token graph and
-        current view filters.
-      </div>
+      <div className="map-selected-note">{t("selected.contextNote")}</div>
       <div
         className={`map-selected-sparkline ${isActivityLoading && !has30dActivity ? "is-loading" : ""}`}
       >
         <div className="map-selected-sparkline-header">
-          <span>Activity (30d)</span>
+          <span>{t("selected.activity30d")}</span>
         </div>
         {isActivityLoading && !has30dActivity ? (
           <div className="map-selected-sparkline-loading-note">
-            Loading activity timeline...
+            {t("selected.loadingActivity")}
           </div>
         ) : !has30dActivity ? (
           <div className="map-selected-sparkline-empty">
-            No non-gas transfers in the last 30 days.
+            {t("selected.emptyActivity")}
           </div>
         ) : (
           <>
             <div className="map-selected-sparkline-metrics">
               <div className="map-selected-sparkline-metric">
-                <span>Total txs</span>
+                <span>{t("selected.totalTxs")}</span>
                 <strong>{total30dTxs.toLocaleString()}</strong>
               </div>
               <div className="map-selected-sparkline-metric">
-                <span>Active days</span>
+                <span>{t("selected.activeDays")}</span>
                 <strong>{active30dDays}</strong>
               </div>
               <div className="map-selected-sparkline-metric">
-                <span>30d Vol</span>
-                <strong>{fmtTokenAmount(total30dVolume)}</strong>
+                <span>{t("selected.vol30d")}</span>
+                <strong translate="no">{fmtTokenAmount(total30dVolume)}</strong>
               </div>
               <div className="map-selected-sparkline-metric">
-                <span>Net flow</span>
+                <span>{t("selected.netFlow")}</span>
                 <strong
+                  translate="no"
                   className={
                     hasNetFlowMetric
                       ? total30dNetFlow > 0
@@ -316,25 +332,25 @@ function SelectedNodeCard({
         return (
           <div
             className="wallet-intel-section"
-            aria-label="Wallet network and cross-token intelligence"
+            aria-label={t("selected.intelSectionAria")}
           >
             {isWalletIntelLoading && !walletIntel ? (
               <div className="wallet-intel-loading">
-                Loading network &amp; portfolio intel...
+                {t("selected.loadingIntel")}
               </div>
             ) : null}
 
             {walletCentrality ? (
               <div className="wallet-centrality-strip">
                 <div className="wallet-centrality-stat">
-                  <span>Centrality</span>
+                  <span>{t("selected.centrality")}</span>
                   <strong>
                     {Number(walletCentrality.centralityScore ?? 0).toFixed(1)}
                     /100
                   </strong>
                 </div>
                 <div className="wallet-centrality-stat">
-                  <span>Rank</span>
+                  <span>{t("selected.rank")}</span>
                   <strong>
                     #
                     {Number(walletCentrality.rank ?? 0).toLocaleString()}
@@ -344,7 +360,7 @@ function SelectedNodeCard({
                   </strong>
                 </div>
                 <div className="wallet-centrality-stat">
-                  <span>Partners</span>
+                  <span>{t("selected.partners")}</span>
                   <strong>
                     {Number(walletCentrality.degree ?? 0).toLocaleString()}
                   </strong>
@@ -354,7 +370,9 @@ function SelectedNodeCard({
 
             {otherHoldings.length > 0 ? (
               <div className="wallet-portfolio-block">
-                <div className="wallet-intel-kicker">Also holds</div>
+                <div className="wallet-intel-kicker">
+                  {t("selected.alsoHolds")}
+                </div>
                 <div className="wallet-portfolio-chips">
                   {otherHoldings.map((holding) => (
                     <button
@@ -367,7 +385,11 @@ function SelectedNodeCard({
                           node.id,
                         )
                       }
-                      title={`Switch to ${holding.tokenSymbol} and locate ${node.shortAddr || node.id} (${fmtTokenAmount(holding.balance)} ${holding.tokenSymbol})`}
+                      title={t("selected.switchAndLocate", {
+                        symbol: holding.tokenSymbol,
+                        addr: node.shortAddr || node.id,
+                        amount: fmtTokenAmount(holding.balance),
+                      })}
                     >
                       <TokenIcon
                         symbol={holding.tokenSymbol}
@@ -376,10 +398,10 @@ function SelectedNodeCard({
                         )}
                         size={13}
                       />
-                      <span className="wallet-portfolio-symbol">
+                      <span className="wallet-portfolio-symbol" translate="no">
                         {holding.tokenSymbol}
                       </span>
-                      <span className="wallet-portfolio-bal">
+                      <span className="wallet-portfolio-bal" translate="no">
                         {fmtTokenAmount(holding.balance)}
                       </span>
                     </button>
@@ -396,7 +418,11 @@ function SelectedNodeCard({
                   aria-expanded={isLabelHistoryOpen}
                   onClick={() => setIsLabelHistoryOpen((open) => !open)}
                 >
-                  <span>Label history ({walletLabelHistory.length})</span>
+                  <span>
+                    {t("selected.labelHistory", {
+                      count: walletLabelHistory.length,
+                    })}
+                  </span>
                   <span aria-hidden="true">
                     {isLabelHistoryOpen ? "▴" : "▾"}
                   </span>
@@ -406,10 +432,12 @@ function SelectedNodeCard({
                     {walletLabelHistory.map((entry) => (
                       <div key={entry.id} className="wallet-label-history-row">
                         <span className="wallet-label-transition-text">
-                          {entry.previousLabel || "Unlabeled"} →{" "}
-                          <strong>{entry.newLabel || "Unlabeled"}</strong>
+                          {entry.previousLabel || t("common.unlabeled")} →{" "}
+                          <strong>
+                            {entry.newLabel || t("common.unlabeled")}
+                          </strong>
                         </span>
-                        <span className="wallet-label-transition-date">
+                        <span className="wallet-label-transition-date" translate="no">
                           {String(entry.changedAt || "").slice(0, 10)}
                         </span>
                       </div>
@@ -422,10 +450,10 @@ function SelectedNodeCard({
         );
       })()}
       <div className="selected-node-actions">
-        <div className="map-selected-actions-title">Actions</div>
+        <div className="map-selected-actions-title">{t("selected.actions")}</div>
         <div className="map-selected-connection-filter">
           <label htmlFor="selected-node-connection-min">
-            Minimum connected wallet balance ({tokenName})
+            {t("selected.minBalanceLabel", { token: tokenName })}
           </label>
           <input
             id="selected-node-connection-min"
@@ -437,13 +465,13 @@ function SelectedNodeCard({
             onChange={(event) =>
               onConnectionMinAmountChange?.(event.target.value)
             }
-            placeholder="All connections"
+            placeholder={t("selected.minBalancePlaceholder")}
           />
           {Array.isArray(connectionMinPresets) &&
           connectionMinPresets.length ? (
             <div
               className="map-selected-connection-presets"
-              aria-label="Minimum filter presets"
+              aria-label={t("selected.minFilterPresetsAria")}
             >
               {connectionMinPresets.map((preset) => (
                 <button
@@ -458,8 +486,7 @@ function SelectedNodeCard({
             </div>
           ) : null}
           <div className="map-selected-connection-filter-hint">
-            Filters by each connected wallet's current balance. Clear the field
-            to show all.
+            {t("selected.minBalanceHint")}
           </div>
         </div>
         {canShowConnections ? (
@@ -468,7 +495,7 @@ function SelectedNodeCard({
             className="map-selected-show-transfers"
             onClick={() => onShowConnections(node.id)}
           >
-            Show Connections
+            {t("selected.showConnections")}
           </button>
         ) : null}
         {isConnectionsView && hasMinimumConnectionBalance ? (
@@ -477,7 +504,7 @@ function SelectedNodeCard({
             className="map-selected-show-transfers"
             onClick={() => onRefreshConnections?.()}
           >
-            Reset Minimum Filter
+            {t("selected.resetMinFilter")}
           </button>
         ) : null}
         <button
@@ -485,7 +512,7 @@ function SelectedNodeCard({
           className="map-selected-show-transfers is-secondary"
           onClick={onOpenTransactions}
         >
-          Show All Transactions
+          {t("selected.showAllTransactions")}
         </button>
         <div className="map-selected-action-row">
           <button
@@ -493,14 +520,14 @@ function SelectedNodeCard({
             className="map-selected-show-transfers is-secondary"
             onClick={() => onTraceFromWallet?.(node)}
           >
-            Trace from Wallet
+            {t("selected.traceFromWallet")}
           </button>
           <button
             type="button"
             className="map-selected-show-transfers is-secondary"
             onClick={() => onShareSnapshot?.(node)}
           >
-            Share Snapshot
+            {t("selected.shareSnapshot")}
           </button>
         </div>
       </div>

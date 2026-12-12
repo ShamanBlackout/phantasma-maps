@@ -923,6 +923,25 @@
   .app-root.theme-light .transfers-table tr.transactions-row td::before {
     color: #5b6472;
   }
+
+  .translate-prompt-banner {
+    left: 10px;
+    right: 10px;
+    top: calc(env(safe-area-inset-top, 0px) + 104px);
+    bottom: auto;
+    width: auto;
+    max-width: calc(100vw - 20px);
+    padding: 12px;
+  }
+
+  .translate-prompt-close {
+    width: 34px;
+    height: 34px;
+  }
+
+  .translate-prompt-btn {
+    min-height: 36px;
+  }
 }
 
 @media (max-width: 420px) {

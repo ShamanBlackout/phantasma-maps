@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import TokenIcon from "./TokenIcon";
+import { useI18n } from "../i18n/I18nContext";
 
 export default function AppShellBar({
   activeLegendLabel,
@@ -45,6 +46,7 @@ export default function AppShellBar({
   shellStatusLabel,
   traceToggleButtonRef,
 }) {
+  const { t } = useI18n();
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [moreMenuPosition, setMoreMenuPosition] = useState({
     top: 108,
@@ -144,8 +146,12 @@ export default function AppShellBar({
           type="button"
           className="app-shell-pill app-shell-token-trigger"
           onClick={() => onOpenTokenPicker?.()}
-          aria-label={`Switch tracked token (${selectedTokenSymbol})`}
-          title="Switch tracked token"
+          aria-label={t("shell.selectActiveToken", {
+            symbol: selectedTokenSymbol,
+          })}
+          title={t("shell.selectActiveToken", {
+            symbol: selectedTokenSymbol,
+          })}
         >
           <TokenIcon
             symbol={selectedTokenSymbol}
@@ -153,7 +159,7 @@ export default function AppShellBar({
             hasOnChainIcon={Boolean(tokenIconSet?.has(selectedTokenSymbol))}
             size={15}
           />
-          <span>{selectedTokenSymbol}</span>
+          <span translate="no">{selectedTokenSymbol}</span>
           <span className="app-shell-token-caret" aria-hidden="true">
             ▾
           </span>
@@ -162,7 +168,7 @@ export default function AppShellBar({
           <div
             className="app-shell-quick-tokens"
             role="group"
-            aria-label="Quick switch tokens"
+            aria-label={t("stats.popularTokensAria")}
           >
             {quickTokens.map((token) => (
               <button
@@ -170,14 +176,14 @@ export default function AppShellBar({
                 type="button"
                 className="app-shell-quick-token-chip"
                 onClick={() => onSelectTokenSymbol?.(token)}
-                title={`Switch to ${token}`}
+                title={t("shell.switchTokenTitle", { symbol: token })}
               >
                 <TokenIcon
                   symbol={token}
                   hasOnChainIcon={Boolean(tokenIconSet?.has(token))}
                   size={13}
                 />
-                <span>{token}</span>
+                <span translate="no">{token}</span>
               </button>
             ))}
           </div>
@@ -185,10 +191,15 @@ export default function AppShellBar({
         <span
           className="app-shell-compact-count"
           title={compactSummaryTitle}
-          aria-label={`${renderedGraphNodes.length.toLocaleString()} wallets and ${renderedGraphLinks.length.toLocaleString()} links visible`}
+          aria-label={t("shell.graphScopeAria", {
+            wallets: renderedGraphNodes.length.toLocaleString(),
+            links: renderedGraphLinks.length.toLocaleString(),
+          })}
         >
-          {renderedGraphNodes.length.toLocaleString()}w ·{" "}
-          {renderedGraphLinks.length.toLocaleString()}l
+          {t("shell.graphScopeCount", {
+            wallets: renderedGraphNodes.length.toLocaleString(),
+            links: renderedGraphLinks.length.toLocaleString(),
+          })}
         </span>
       </div>
       <div className="app-shell-bar-secondary">
@@ -198,12 +209,14 @@ export default function AppShellBar({
           className={`app-shell-action-btn ${activeTutorialTarget === "command" ? "tutorial-highlight" : ""}`}
           onClick={() => setIsCommandPaletteOpen(true)}
           aria-label={
-            isMobileViewport ? "Open actions menu" : "Open command palette"
+            isMobileViewport
+              ? t("command.openPaletteAria")
+              : t("command.openPaletteAria")
           }
           title={
             isMobileViewport
-              ? "Open actions menu"
-              : "Open command palette (Ctrl+K)"
+              ? t("command.titleMobile")
+              : `${t("command.titleDesktop")} (Ctrl+K)`
           }
         >
           {commandPaletteButtonLabel}
@@ -213,10 +226,10 @@ export default function AppShellBar({
           ref={savedViewsButtonRef}
           className={`app-shell-action-btn ${activeTutorialTarget === "views" ? "tutorial-highlight" : ""}`}
           onClick={() => setIsSavedViewsOpen((open) => !open)}
-          aria-label="Open saved views"
-          title="Save or load a named graph view"
+          aria-label={t("command.openSavedViews")}
+          title={t("command.openSavedViews")}
         >
-          Views
+          {t("shell.views")}
         </button>
         <button
           type="button"
@@ -239,23 +252,21 @@ export default function AppShellBar({
           aria-expanded={isTraceToolOpen}
           aria-controls="map-trace-tool"
           aria-label={
-            isTraceToolOpen ? "Hide trace path tool" : "Open trace path tool"
+            isTraceToolOpen ? t("common.hide") : t("shell.tracePath")
           }
-          title={
-            isTraceToolOpen ? "Hide trace path tool" : "Open trace path tool"
-          }
+          title={isTraceToolOpen ? t("common.hide") : t("shell.tracePathLabel")}
         >
-          {isTraceToolOpen ? "Hide Trace" : "Trace Path"}
+          {isTraceToolOpen ? t("common.hide") : t("shell.tracePathLabel")}
         </button>
         <button
           type="button"
           ref={compareButtonRef}
           className={`app-shell-action-btn ${activeTutorialTarget === "compare" ? "tutorial-highlight" : ""}`}
           onClick={() => setIsCompareModeOpen((open) => !open)}
-          aria-label="Open compare mode"
-          title="Compare this token snapshot with another token"
+          aria-label={t("command.openCompare")}
+          title={t("command.openCompare")}
         >
-          Compare
+          {t("shell.compare")}
         </button>
         <button
           type="button"
@@ -264,23 +275,23 @@ export default function AppShellBar({
           onClick={() => onOpenAnalytics?.()}
           onPointerEnter={() => onPrefetchAnalytics?.()}
           onFocus={() => onPrefetchAnalytics?.()}
-          aria-label="Open token analytics"
+          aria-label={t("command.openAnalytics")}
           aria-pressed={isAnalyticsOpen}
-          title="Open token health, DEX buy/sell & exchange flow analytics"
+          title={t("command.openAnalytics")}
         >
-          Analytics
+          {t("shell.analytics")}
         </button>
         <button
           type="button"
           ref={moreButtonRef}
           className={`app-shell-action-btn app-shell-action-btn-utility app-shell-more-trigger ${isMoreMenuOpen || isDiagnosticsOpen || isExportPresetsOpen ? "is-active" : ""} ${activeTutorialTarget === "diagnostics" ? "tutorial-highlight" : ""}`}
           onClick={() => setIsMoreMenuOpen((open) => !open)}
-          aria-label="More tools"
+          aria-label={t("shell.moreToolsAria")}
           aria-haspopup="true"
           aria-expanded={isMoreMenuOpen}
-          title="Enhance graph, exports, and diagnostics"
+          title={t("shell.moreToolsAria")}
         >
-          <span>More</span>
+          <span>{t("shell.more")}</span>
           <span className="app-shell-more-caret" aria-hidden="true">
             ▾
           </span>
@@ -292,7 +303,7 @@ export default function AppShellBar({
           ref={moreMenuRef}
           className="app-shell-more-menu"
           role="group"
-          aria-label="More map tools"
+          aria-label={t("shell.moreActionsLabel")}
           style={{
             top: `${moreMenuPosition.top}px`,
             right: `${moreMenuPosition.right}px`,
@@ -310,26 +321,12 @@ export default function AppShellBar({
                 setIsGraphEnrichmentEnabled(true);
               }}
               disabled={isGraphEnrichmentEnabled || isGraphEnrichmentLoading}
-              aria-label={
-                isGraphEnrichmentLoading
-                  ? "Enhancing graph with top holder network"
-                  : isGraphEnrichmentEnabled
-                    ? "Graph enrichment enabled"
-                    : "Enhance graph with top holder network"
-              }
-              title={
-                isGraphEnrichmentLoading
-                  ? "Enhancing graph with top holder network"
-                  : isGraphEnrichmentEnabled
-                    ? "Graph enrichment enabled"
-                    : "Load top holder network enrichment"
-              }
+              aria-label={t("shell.enhanceMap")}
+              title={t("shell.enhanceMap")}
             >
               {isGraphEnrichmentLoading
-                ? "Enhancing..."
-                : isGraphEnrichmentEnabled
-                  ? "Enhanced"
-                  : "Enhance Graph"}
+                ? t("shell.enhancing")
+                : t("shell.enhanceMap")}
             </button>
           ) : null}
           <button
@@ -340,10 +337,10 @@ export default function AppShellBar({
               setIsMoreMenuOpen(false);
               setIsExportPresetsOpen((open) => !open);
             }}
-            aria-label="Open export presets"
-            title="Export common reporting presets"
+            aria-label={t("shell.openExportPresetsAria")}
+            title={t("shell.openExportPresetsAria")}
           >
-            Exports
+            {t("shell.exports")}
           </button>
           <button
             type="button"
@@ -353,10 +350,10 @@ export default function AppShellBar({
               setIsMoreMenuOpen(false);
               setIsDiagnosticsOpen((open) => !open);
             }}
-            aria-label="Open diagnostics panel"
-            title="Show source and sync diagnostics details"
+            aria-label={t("shell.openDiagnosticsAria")}
+            title={t("shell.openDiagnosticsAria")}
           >
-            Diagnostics
+            {t("shell.diagnostics")}
           </button>
         </div>
       ) : null}
