@@ -126,7 +126,7 @@ export default function useTokenGraphLoader({
         selectedTokenSymbol,
         {
           rootAddress: activeGraphRootAddress || "",
-          depth: MAPS_API_GRAPH_DEPTH,
+          depth: isConnectionsView ? 1 : MAPS_API_GRAPH_DEPTH,
           edgeLimit: effectiveGraphEdgeLimit,
           defaultEdgeLimit: MAPS_API_GRAPH_EDGE_LIMIT,
           useMaxEndpoint: shouldUseMaxEndpoint,
@@ -135,10 +135,23 @@ export default function useTokenGraphLoader({
             : 0,
         },
       );
+      const connectionsPromise =
+        isConnectionsView && activeGraphRootAddress
+          ? fetchConnectionsForAddressFromApi(
+              MAPS_API_BASE_URL,
+              MAPS_API_REQUEST_TIMEOUT_MS,
+              activeGraphRootAddress,
+              selectedTokenSymbol,
+            ).then(
+              (data) => ({ ok: true, data }),
+              (error) => ({ ok: false, error }),
+            )
+          : null;
       let result = await fetchJsonWithTimeout(
         graphEndpoint,
         {},
         MAPS_API_REQUEST_TIMEOUT_MS,
+        isConnectionsView ? { maxRetries: 1 } : {},
       );
 
       if (!result.ok && shouldUseMaxEndpoint) {
@@ -185,12 +198,21 @@ export default function useTokenGraphLoader({
 
         if (isConnectionsView && activeGraphRootAddress) {
           try {
-            const connectionsResult = await fetchConnectionsForAddressFromApi(
-              MAPS_API_BASE_URL,
-              MAPS_API_REQUEST_TIMEOUT_MS,
-              activeGraphRootAddress,
-              selectedTokenSymbol,
-            );
+            const connectionsOutcome = connectionsPromise
+              ? await connectionsPromise
+              : {
+                  ok: true,
+                  data: await fetchConnectionsForAddressFromApi(
+                    MAPS_API_BASE_URL,
+                    MAPS_API_REQUEST_TIMEOUT_MS,
+                    activeGraphRootAddress,
+                    selectedTokenSymbol,
+                  ),
+                };
+            if (!connectionsOutcome.ok) {
+              throw connectionsOutcome.error;
+            }
+            const connectionsResult = connectionsOutcome.data;
 
             let balanceFallbackGraph = null;
             const tokenGraphFallbackEndpoint = buildGraphEndpoint(
@@ -619,12 +641,21 @@ export default function useTokenGraphLoader({
       if (isConnectionsView && activeGraphRootAddress) {
         try {
           setMapLoadingProgress(74);
-          const connectionsResult = await fetchConnectionsForAddressFromApi(
-            MAPS_API_BASE_URL,
-            MAPS_API_REQUEST_TIMEOUT_MS,
-            activeGraphRootAddress,
-            selectedTokenSymbol,
-          );
+          const connectionsOutcome = connectionsPromise
+            ? await connectionsPromise
+            : {
+                ok: true,
+                data: await fetchConnectionsForAddressFromApi(
+                  MAPS_API_BASE_URL,
+                  MAPS_API_REQUEST_TIMEOUT_MS,
+                  activeGraphRootAddress,
+                  selectedTokenSymbol,
+                ),
+              };
+          if (!connectionsOutcome.ok) {
+            throw connectionsOutcome.error;
+          }
+          const connectionsResult = connectionsOutcome.data;
 
           setMapLoadingProgress(84);
 
